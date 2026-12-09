@@ -1,0 +1,23 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Check that the tag matches the package version
+        run: |
+          version=$(uv run python -c "import tackdown; print(tackdown.__version__)")
+          test "v$version" = "$GITHUB_REF_NAME"
+      - run: uv run pytest -q -W error
+      - run: uv build
+      - run: uv publish

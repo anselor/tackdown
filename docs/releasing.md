@@ -62,26 +62,8 @@ tackdown is published to PyPI as `tackdown`, built with hatchling and uploaded w
 
 ## Publishing from GitHub Actions
 
-PyPI's trusted publishing removes the token. On pypi.org, add a trusted publisher to the `tackdown` project naming the GitHub repository, the workflow file `release.yml` and the environment `pypi`. Then a workflow that runs on a `v*` tag can publish with:
+`.github/workflows/release.yml` publishes without a token, through PyPI's trusted publishing. It runs when a `v*` tag reaches GitHub: it checks that the tag matches `__version__`, runs the tests, builds, and uploads.
 
-```yaml
-name: release
-on:
-  push:
-    tags: ["v*"]
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      id-token: write
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: uv run pytest -q -W error
-      - run: uv build
-      - run: uv publish
-```
+One-time setup on pypi.org (Account settings, Publishing): a publisher for project `tackdown`, owner `anselor`, repository `tackdown`, workflow `release.yml`, environment `pypi`. Before the first upload this is added as a pending publisher, which creates the project when it is first used.
 
-The workflow is not in the repository; add it as `.github/workflows/release.yml` once the trusted publisher is set up for `anselor/tackdown`.
+A release is then steps 1, 2 and 6 above, followed by sending the `main` branch and the `v<version>` tag to GitHub. Steps 3 to 5 and 7 are done by the workflow.
