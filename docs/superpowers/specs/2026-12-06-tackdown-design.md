@@ -1,0 +1,683 @@
+# tackdown design
+
+Date: 2026-12-06
+Status: draft for owner approval
+
+## 1. Intent
+
+tackdown is a local task and progress tracker shared by a person and one or
+more AI agents working in a project repository.
+
+- Board state is plain Markdown files with front matter, stored in the project
+  repository, so git records history as readable diffs.
+- Agents read and change the board through a small set of commands. They do
+  not edit board files directly.
+- A localhost web page shows a kanban board, a roadmap, and an inbox. The
+  person can queue a limited set of actions and submit them as one batch.
+- The command set, argument shapes, and output sizes are chosen so that
+  self-hosted models of about 27B parameters can use it reliably.
+
+It replaces an ad-hoc tracker in another project (one 362 KB `status.json` with 259 tasks, a 2 KB `update.py`, and a static
+page). That tracker's problems drive this design: one large file that small
+models cannot rewrite safely, noisy diffs, free-text categories that drifted,
+and blocked work recorded only in prose.
+
+## 2. Goals, non-goals, anti-goals
+
+Goals
+
+- One small file per card. Stable field order and append-only notes so diffs
+  are small.
+- Fixed lists for card type, state, and priority.
+- Milestones and epics with progress percentages and colour-coded bars.
+- Multi-agent: every card has an owner; agents and the person can address each
+  other with `@name`; each recipient has an inbox.
+- Limited user actions from the web page, queued and submitted as a batch.
+- Three ways in, one code path: Python API, command line, MCP tools. A short
+  skill file tells agents how to use it.
+- Core runs on the Python standard library only.
+
+Non-goals (first version)
+
+- Replacing GitHub or GitLab issues. No sync with them.
+- Authentication, user accounts, or remote hosting. The server binds to
+  localhost.
+- Merging boards that diverged on different branches. One checkout is the
+  writer.
+- File attachments. Cards link to files with ordinary Markdown links.
+- Time tracking, estimates, sprints, custom fields, custom states.
+- Nested epics. Hierarchy is one level: epic, then cards.
+
+Anti-goals
+
+- A tool surface large or loose enough that a small model picks the wrong
+  tool or sends malformed arguments.
+- A hidden database. If the files and the tool disagree, the files are right.
+- A build step or external web assets for the page.
+
+## 3. Constraints
+
+- Python 3.11 or newer. Core has no third-party dependencies.
+- MCP support is an optional extra (`tackdown[mcp]`) using the official `mcp`
+  package.
+- The page is one HTML file with inline CSS and JavaScript, shipped inside the
+  package. No CDN requests.
+- Works on Linux, macOS, and Windows (file locking must be portable).
+- The names `tackdown` (PyPI, npm, system command) were free on 2026-12-06.
+  `tack` and `tackboard` are taken; `tackboard` is an existing SQLite-backed
+  agent task board and must not be confused with this project.
+
+## 4. Approaches considered
+
+A. One program with thin layers (chosen). A Python module does every read and
+   write. The command line and the MCP server are wrappers over it. Agents
+   with a shell use commands; MCP-only agent loops use tools; hooks and
+   scripts can call either. Cost: three surfaces to keep consistent, mitigated
+   by generating the command line and MCP tools from one table of operations.
+
+B. MCP server only. One long-running process owns the board and serves the
+   page. Rejected: nothing works unless the process is running and the harness
+   speaks MCP; no terminal or hook use.
+
+C. Skill only. Document the format and let agents edit files. Rejected: small
+   models produce malformed files and nothing validates them.
+
+The owner chose A, with these additions: standard `---` front matter, an
+HTML/JavaScript page with auto refresh, an importable Python API, and a skill
+file.
+
+## 5. Board location
+
+- The board is a directory named `tackdown/` in the project repository.
+- Discovery order: `--dir` option, `TACKDOWN_DIR` environment variable, then
+  the main checkout of the current git repository (found through
+  `git rev-parse --git-common-dir`, so a command run inside a worktree still
+  resolves to the main checkout), then an upward search for
+  `tackdown/board.md` from the current directory.
+- Because discovery accepts any path, a board can instead live in its own
+  repository shared by several projects. Nothing else changes.
+
+Layout:
+
+```
+tackdown/
+  board.md              board settings and headline summary
+  milestones/M1.md      one file per milestone
+  cards/TD-17.md        one file per card
+  inbox/alpha.md        unhandled items for one recipient
+  .gitignore            ignores .lock and .draft.json
+  .lock                 write lock (not committed)
+  .draft.json           the person's unsubmitted queue (not committed)
+```
+
+## 6. File format
+
+### 6.1 Front matter subset
+
+Every file starts with a `---` block. Only this subset is accepted:
+
+- `key: value` on one line. Keys are lowercase letters and underscores.
+- Values are a plain scalar, a double-quoted string with JSON escapes, or an
+  inline list `[a, b, c]` of plain scalars.
+- No nesting, no multi-line values, no anchors, no comments.
+
+The writer emits keys in the fixed order given below, always double-quotes
+`title`, and preserves unknown keys after the known ones. The result is valid
+YAML for other tools. The reader reports the file and line of any violation.
+
+### 6.2 board.md
+
+```
+---
+name: "Demo"
+prefix: WM
+human: user
+agents: [claude, codex, alpha, beta]
+default_owner: claude
+commit: off
+---
+Free text headline shown at the top of the page: readiness, current focus,
+blockers.
+```
+
+- `prefix`: default id prefix for new cards. A card may be created with
+  another prefix (`--prefix UX`); ids are `PREFIX-N`, N counting up per
+  prefix.
+- `human`: the name the person is addressed by (`@user`).
+- `agents`: the fixed list of agent names. Owners and `@mentions` must be the
+  human or a listed agent.
+- `default_owner`: receives items for cards that have no owner.
+- `commit`: `off` (default) or `auto`. See section 10.
+
+### 6.3 Milestone file
+
+```
+---
+id: M1
+title: "M1: first release"
+state: active
+order: 20
+---
+Optional description.
+```
+
+`state` is `planned`, `active`, or `released`. The roadmap sorts by `order`.
+
+### 6.4 Card file
+
+```
+---
+id: TD-17
+title: "Retry failed uploads"
+type: bug
+state: verify
+priority: high
+owner: alpha
+milestone: M1
+parent: TD-3
+labels: [config, cli]
+created: 2026-12-06T14:00:00Z
+updated: 2026-12-06T15:10:00Z
+---
+Description in Markdown. The first paragraph is the summary shown on the
+expanded card.
+
+## Next
+
+One or two lines: the next step.
+
+## Notes
+
+### n1 2026-12-06T14:02:00Z alpha question
+Should error E409 also be retried?
+
+### n2 2026-12-06T15:10:00Z user answer n1
+No, keep that one. @beta please confirm.
+
+### n3 2026-12-06T15:10:00Z user change
+priority normal -> high
+```
+
+Fields
+
+| Field | Values | Required |
+|---|---|---|
+| `type` | `epic`, `feature`, `bug`, `task` | yes |
+| `state` | `todo`, `active`, `blocked`, `verify`, `done` | yes |
+| `priority` | `low`, `normal`, `high`, `urgent` | yes, default `normal` |
+| `owner` | human or agent name | no |
+| `milestone` | milestone id | no |
+| `parent` | id of a card of type `epic` | no; not allowed on an epic |
+| `labels` | list of short lowercase words | no |
+
+Sections
+
+- Description: everything between the front matter and the first of
+  `## Next` / `## Notes`.
+- `## Next`: optional.
+- `## Notes`: append-only. Each note is a `###` heading
+  `n<seq> <UTC timestamp> <author> <kind> [<ref>]` followed by its text.
+  Kinds: `note`, `question`, `answer` (ref = the question's note id),
+  `change` (written by the tool when a submitted batch or an owner change
+  alters a field).
+- In description and note text, a line that starts with `#` is stored with a
+  leading backslash so it cannot be read as a section or note heading.
+
+Derived values (never stored)
+
+- A question is open until an `answer` note references it.
+- A question or note is addressed to every mention in its text. A question
+  with no mention is addressed to the human.
+- A mention is `@name` where `name` is the human or a listed agent
+  (case-insensitive), the `@` is at the start of a line or follows whitespace
+  or an opening bracket, and the text is outside code spans and code blocks.
+  Any other `@word` is plain text and is never refused. When an `@word` is
+  within two edits of a known name, the operation succeeds and its output
+  (and the Pending panel) carries a warning: `@klipr is not a known name; did
+  you mean @alpha?`
+- Milestone progress: non-epic cards in the milestone, counted by state.
+  Percentage = done / total. Epic progress: the same over its children.
+- Epics: an epic's `state` is set by hand like any other card. Epics are
+  left out of board columns, of `status` counts, of progress
+  totals, and of `list` unless `type=epic` is asked for. A child may be in a
+  different milestone from its epic: a milestone bar counts cards by their
+  own milestone, an epic bar counts the epic's children, and an epic is
+  listed on the roadmap under its own milestone. `check` warns when an epic
+  is `done` with children that are not.
+- A card "needs you" when it has an open question addressed to the human.
+
+Field history is not duplicated in the file. Git history is the record of
+state changes; notes carry the conversation and the reasons.
+
+## 7. Operations
+
+One table of operations defines the Python API methods, the commands, and the
+MCP tools. Names and arguments are the same on all three.
+
+Identity: `--as NAME` or `TACKDOWN_AGENT`. The MCP server is started with
+`tackdown mcp --as NAME`, so a model never passes its own name. Operations
+that write are refused without an identity; there is
+no default. The person uses the same commands with `--as` set to the `human`
+name and may run any operation from a terminal.
+
+| Operation | Purpose |
+|---|---|
+| `status` | Headline, counts by state, milestone percentages, and every unhandled item in the caller's inbox, grouped by batch. Without an identity the inbox part is omitted. |
+| `list` | One line per card, `ID type=T state=S priority=P [owner=O] [milestone=M] \| title`; `owner=` and `milestone=` are omitted when unset. Sorted by priority then id. Filters: state, type, owner, milestone, parent, label, `mine`. Paging: `offset` (default 0) and `count` (default 30); the last line gives the total and the offset for the next page. `done` cards are excluded unless asked for. |
+| `show ID` | Full card. The header is `ID \| title`, then `type=… state=… priority=… owner=… milestone=…`, then `parent=… labels=a,b updated=…`; an unset value prints `none`. Notes limited to the last 10 unless `all` is set. |
+| `add` | Create a card: title, type, optional body, milestone, parent, priority, owner, prefix. Returns the new id. |
+| `edit ID` | Change any of: state, title, priority, owner, milestone, parent, labels, next, body, with an optional `note` recorded alongside. Setting state to `active` sets the owner to the caller if the card is unowned. Setting state to `blocked` requires a note saying what it waits on. Changing the owner writes a `change` note and puts an item in the old and new owners' inboxes. An empty string for an argument means "not given". |
+| `note ID TEXT` | Add a note. `kind` is `note` (default), `question`, or `answer`; an answer takes `to` = the question's note id. |
+| `ack` | Mark inbox items handled: item ids, or `all`. |
+
+There is no operation that picks a card for the agent. What to work on is
+decided between the person and the agent; `list` with `mine` gives the agent
+its cards in priority order.
+
+Human-facing commands that are not MCP tools: `init`, `serve`, `mcp`,
+`check` (validate every file and reference; non-zero exit on any problem),
+`guide` (print the short agent instructions), and milestone management
+(`milestone add/edit`).
+
+Rules for all operations
+
+- Ids, states, types, and names are matched case-insensitively.
+- Default output is compact plain text. `--json` gives the same data as JSON.
+- An error is one line: what was wrong, then the accepted values or the
+  nearest matching ids. Exit code 2 for a bad request, 1 for a board problem.
+- Every write takes the board lock, validates, writes through a temporary
+  file and `os.replace`, and updates `updated`.
+- A write that would leave a dangling reference (unknown owner, milestone,
+  parent) is refused.
+- MCP tool arguments are flat strings and fixed-choice strings only. Lists are
+  passed as comma-separated strings. Each tool description is at most two
+  sentences.
+
+Python API: `from tackdown import Board`; `Board.find()` or `Board(path)`;
+one method per operation, returning plain dataclasses.
+
+## 8. Inboxes and the submitted batch
+
+### 8.1 Inbox files
+
+`inbox/<name>.md` holds only the unhandled items for one recipient (an agent
+or the human), one line each:
+
+```
+- TD-17#n3 2026-12-06T15:10:00Z user batch change: priority normal -> high
+```
+
+Fields: item id, time, sender, `batch` or `-`, one-line summary. The item id
+is the card id and note id; every item points at exactly one note, so no
+counter is stored anywhere. Items from one Submit share the same sender and
+timestamp and are marked `batch`; that pair identifies the batch. Details
+stay in the card. `ack` takes item ids (or `all`) and deletes the lines;
+acknowledging an id that is not present is reported and changes nothing. The file is
+created on first use and may be empty.
+
+An item is created for a recipient when
+
+- a note or question mentions them,
+- a question with no mention is asked (goes to the human),
+- a question they asked is answered,
+- a submitted batch changes a card they own (or an unowned card, for the
+  default owner),
+- a card is handed to them or taken from them.
+
+Answering a question removes the matching item from the answerer's inbox.
+
+### 8.2 The person's queue
+
+The page lets the person queue three kinds of action against a card:
+
+- set priority,
+- answer an open question,
+- add a note (which may contain `@mentions`).
+
+Queued actions are stored by the server in `.draft.json` and shown in a
+Pending panel where each can be edited or deleted. Nothing on the board
+changes while actions are pending; cards show a pending mark.
+
+On Submit, under one lock:
+
+1. Each action is validated against the current board. If any fails (for
+   example the question was answered meanwhile), nothing is applied and the
+   panel shows which action failed and why.
+2. The tool applies every action to the card files itself: priority changes
+   are written with a `change` note, answers and notes are appended.
+3. One timestamp is used for every note in the batch, and an inbox item is written for each affected
+   recipient, as in 8.1.
+4. `.draft.json` is emptied.
+
+Agents are notified by the inbox, not asked to apply the changes. The board
+is correct as soon as Submit returns, whichever model is on the other end.
+
+### 8.3 Notification
+
+- Pull: `status` at the start of a turn. This is all a simple agent loop needs
+  and is what the skill file instructs.
+- Wait: `tackdown status --wait SECONDS` blocks until an item arrives or the
+  time runs out, for loops and hooks.
+- The documentation includes a Claude Code hook recipe that runs
+  `tackdown status` and injects any items. Hooks are documentation, not core.
+
+## 9. Web page
+
+`tackdown serve [--port 8765] [--host 127.0.0.1]`, built on `http.server`.
+
+Endpoints: `GET /api/board` (settings, milestones, all cards without notes,
+inbox counts), `GET /api/card/<id>`, `GET /api/version` (a token that changes
+when any board file changes), `GET/POST/PUT/DELETE /api/draft`,
+`POST /api/submit`, `POST /api/ack` (human's inbox only). The page polls `/api/version` every 2 seconds and reloads
+data only when the token changes. Open overlays and scroll position survive a
+reload of data.
+
+Views
+
+- Board. Columns `todo`, `active`, `blocked`, `verify`, `done`. Filters for
+  milestone, type, owner, label, and text. A progress bar for the selected
+  milestone. The Done column shows the 10 most recently updated cards with a
+  link to the rest, and has a toggle that collapses it to a thin strip so the
+  other columns widen. The toggle state is remembered in the browser.
+- Card, three levels. Small: id, type dot, title, priority, owner, needs-you
+  and pending marks. Expanded in place: summary paragraph and `Next`. Overlay:
+  full description, notes, open questions, and the three user actions.
+- Roadmap. Milestones in order, each with a segmented bar coloured by state
+  and a percentage, and its epics beneath with their own bars. Clicking a
+  milestone or epic opens the board filtered to it.
+- Inbox. Open questions addressed to the human, other items for the human,
+  and submitted items agents have not acknowledged yet. Each of the human's
+  own items has a Dismiss button, which acknowledges it at once (it is not
+  queued, since it changes only the human's inbox).
+- Pending panel with the Submit button, visible on every view when non-empty.
+
+Epics are not shown in columns. Type colours and state colours are fixed and
+shared by cards, bars, and the legend. Markdown is rendered by a small
+built-in renderer (paragraphs, lists, code, links, emphasis) with all HTML
+escaped.
+
+```
+ tackdown · demo                   [Board] [Roadmap] [Inbox 2]   Pending (3) [Submit]
+ Milestone: M1 v   Type: all v   Owner: all v        M1 ########===--- 62%
+ --------------------------------------------------------------------------------
+ TODO (10)        ACTIVE (13)       BLOCKED (2)      VERIFY (28)      DONE (208) [<]
+ +-------------+  +-------------+   +-------------+  +-------------+  +----------+
+ |o TD-17  bug |  |o TD-5   task|   |o TD-10  feat|  |o TD-15  feat|  | latest 10|
+ |Retry uploads|  |Date parsing |   |Export tests |  |Install guide|  +----------+
+ |^high   alpha|  |        beta |   |? needs you  |  |        beta |
+ +-------------+  +-------------+   +-------------+  +-------------+
+```
+
+## 10. Git
+
+- tackdown never pushes, pulls, or changes branches.
+- `commit: off` (default): tackdown only writes files. The person or agents
+  commit them.
+- `commit: auto`: after each write operation or submitted batch, tackdown
+  commits only the paths under the board directory, with a message such as
+  `tackdown: TD-17 active -> verify (alpha)`. Other staged or unstaged
+  changes in the repository are left untouched.
+
+## 11. Use by self-hosted models
+
+- Seven tools, flat arguments, fixed-choice values, short descriptions.
+- `list` pages at 30 by default and says how to get the rest; a model with a
+  large context can ask for more in one call.
+- Errors name the accepted values.
+- `tackdown guide` prints agent instructions of at most 40 lines for harnesses
+  that take a system prompt rather than skills.
+- Acceptance check: a script under `evals/` runs `llm-agent-py` with the
+  tackdown MCP server against a temporary board for `qwen3.8-27b`,
+  `gemma-4-31b`, `glm5.3-flash`, and `gpt-oss-120b`
+  (an OpenAI-compatible endpoint named on the command line). Scenarios: start a named card;
+  ask a question; read an inbox batch and acknowledge it; finish a card with a
+  note; create a bug under an epic. Each scenario is judged by the resulting
+  board files, and each runs 5 times per model. Target: every scenario passes
+  at least 4 of 5 on at least two of the models. Tool names, descriptions, and
+  error text are adjusted until it does. The script is a development aid and
+  not a dependency of the package.
+
+## 12. Packaging
+
+- Repository: `~/source/tackdown`. Package and command: `tackdown`.
+- `pyproject.toml` with a `tackdown` console script and an `mcp` extra. Run
+  with `uv tool install` or `uvx`.
+- `skills/tackdown/SKILL.md`: when to use the board, the seven operations, the
+  start-of-turn routine (`status`), and a statement that board
+  files are not edited by hand.
+- `docs/format.md`: the file format specification from section 6 as a
+  standalone reference.
+- Tests with `pytest` (development dependency): format round-trip, every
+  operation, validation refusals, lock behaviour under concurrent writers,
+  submit atomicity, HTTP endpoints.
+- An import script: a one-off script that converts the earlier tracker's
+  `status.json` into a tackdown board, used as a realistic 259-card fixture
+  for the page. Not part of the installed package.
+
+## 13. Decisions
+
+Confirmed by the owner on 2026-12-06: `list` pages with `offset` and `count`;
+state changes go through `edit` (no `move`); the inbox is part of `status`
+(no `inbox` operation); there is no `next` operation; Submit applies the
+person's changes directly and agents are only notified.
+
+Made by the designer, not yet confirmed by the owner:
+
+
+2. Field history is left to git; only notes are stored in the card.
+3. Board directory is named `tackdown/` and is visible, not a dot directory.
+4. `commit` defaults to `off`.
+5. `blocked` is a manual state with a required note. There is no
+   `blocked_by` field (dropped together with `next`, its only user).
+7. The import script for the earlier tracker is included as a fixture tool.
+8. Identity is never defaulted; the person passes `--as` like an agent.
+9. Unknown `@words` are plain text with a near-miss warning, not an error.
+10. Inbox items are identified by card and note id; no stored counters.
+11. Epic state is manual; epics are excluded from columns and counts.
+12. Dismissing an item in the human's inbox is immediate, not queued.
+13. Licence is not chosen. Nothing is published to PyPI or GitHub as part of
+   this work.
+
+## 14. Left to the builder
+
+- Module layout inside the package.
+- The portable locking mechanism and stale-lock handling.
+- Exact plain-text layouts for `list`, `show`, and `status`.
+- The change-token computation for `/api/version`.
+- Colours, spacing, and typography of the page within the layout above.
+- How the operation table generates the command line and MCP tool schemas.
+
+## 15. Addendum 2026-12-07
+
+Decided with the owner after the first build was tried. Where this section differs from sections 1 to 14, this section applies.
+
+### 15.1 Inbox routing (replaces the recipient rules of 8.1)
+
+A note, an edit or a submitted action creates an inbox item for:
+
+1. every valid `@mention` in its text;
+2. the author of the question, when the note is an answer;
+3. the new owner, when an edit changes the owner, and the previous owner when the card was `active`;
+4. the card's owner, only when the card is `active` before or after the write.
+
+Every item points at a note. An edit that changes the state, made by someone other than the card's owner, writes a `change` note so that rule 4 can apply. Mentions notify only in notes, not in a card's description or next step.
+
+The author never receives an item. A question that reaches nobody by rules 1 to 4 goes to the person; if the person wrote it, to the card's owner, else to `default_owner`. Any other note or change that reaches nobody creates no item; it is on the card.
+
+"Needs you" on the page is unchanged: an open question addressed to the person by mention or by the fallback.
+
+### 15.2 Guide stance
+
+An inbox item reports that a card changed. It is not an instruction. The agent reads it, replies when it is a question or a mention, and acknowledges it. The agent changes a card or starts work because of an item only when its text asks for something to be done now. The wording is tuned with the local-model check, which gets two inbox scenarios: an informational item (nothing but the acknowledgement changes) and an imperative item (exactly the requested change is made).
+
+### 15.3 Card links
+
+- Front matter key `links`: a list. Each entry is a path relative to the repository root, or an `http://` or `https://` URL. The repository root is the git top level containing the board directory, or the board directory's parent outside git.
+- A path may not be absolute, start with `~`, contain a `..` segment, or point inside `.git`. A path that does not exist is a warning.
+- `add` and `edit` take `links` (comma-separated; `none` clears), like `labels`. `show` lists them.
+- The server serves `GET /files/<path>` read-only, and only for a path that is in some card's `links` or is the target of a relative Markdown link in some card's description, next step or notes. The resolved file must be inside the repository root. Responses carry `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`. Size limit 20 MB. Anything else is 404.
+- The overlay shows a Links section: images inline (png, jpg, gif, webp, svg through an image element), Markdown and plain text files rendered in place on request with the page's own renderer, other files and URLs as links that open in a new tab. Relative Markdown links in card text point at `/files/`.
+- No upload and no editing.
+
+### 15.4 Saved views
+
+- A view is a name and a set of board filters: milestone, type, owner, label, text, epic, grouping.
+- Views are stored in `views.json` in the board directory: a JSON list of `{"name": ..., "filters": {...}}`. At most 50 views; a name is 1 to 40 characters and unique. The file is written atomically under the board lock, included in auto-commit, and validated by `check`.
+- `/api/board` returns `views`. `PUT /api/views` replaces the list.
+- The board shows the views as a row of chips. One click applies a view; clicking another switches; clicking the active one clears the filters. "Save view" stores the current filters under a name; a saved chip can be renamed or deleted. One chip per card type drawn on the board (feature, bug, task) is built in and not stored.
+- Agents do not use views. No operation reads or writes them.
+
+### 15.5 Grouping
+
+The board has a "Group by" control: none, epic, milestone. With a grouping, the board is drawn as horizontal bands, one per epic or milestone, each with the five state columns. A band header shows the title, a progress bar with percentage, and collapses the band; for an epic it opens the epic's overlay. Cards with no epic or milestone are in a last band. The choice is kept in the browser and can be part of a saved view. The Done column rules of section 9 apply per band.
+
+### 15.6 Other changes since section 14
+
+- The import script of section 12 is not part of the repository.
+- Licence: MIT.
+- Page requests time out after 8 seconds and show that the server is not responding.
+
+## 16. Addendum 2026-12-08: shared page server
+
+Decided with the owner. Where this section differs from earlier sections, this section applies.
+
+One page server per user hosts the boards of every registered project. The CLI, the MCP server and the Python API do not use it: they keep reading and writing the board files directly. The page server only serves the page and applies what the person submits from it.
+
+### 16.1 Registry
+
+- Location: `registry.json` in the per-user state directory. The directory is `$TACKDOWN_STATE_DIR` when set; otherwise `$XDG_STATE_HOME/tackdown` or `~/.local/state/tackdown` on Linux, `~/Library/Application Support/tackdown` on macOS, `%LOCALAPPDATA%\tackdown` on Windows. It is created on first use with user-only permissions where the platform has them. The registry is never inside a repository and nothing in a board directory refers to it.
+- Content: `{"server": {"pid", "host", "port", "token", "started"} or null, "projects": [{"name", "dir", "group"}]}`. `dir` is the absolute, resolved board directory.
+- Writes take a lock file in the state directory (the same lock mechanism as a board) and replace the file atomically. A registry that cannot be parsed (not JSON, or not an object at the top level) is treated as empty and rewritten on the next write; the unreadable file is kept beside it as `registry.json.bad`. In a registry that can be parsed, unknown keys are kept, an invalid `server` entry is read as null, and only invalid project entries are dropped.
+- Project name: the name of the directory that contains the board directory, lower-cased, with every character outside `a-z 0-9 . _ -` replaced by `-`; empty or dot-only results become `project`. When another registered directory already has the name, the name of the later one is formed by the rule in 19.2. Registering a directory that is already registered keeps its name while its wanted name is unchanged (19.3).
+- A project whose directory no longer holds a `board.md` is not served and is removed by the next registry write.
+
+### 16.2 Server
+
+- Default port: 8737. Default host: `127.0.0.1`. The Host check and the non-loopback warning of the first build stay.
+- Routes: `/p/<name>/` is the page for one project; that project's API and files are under `/p/<name>/api/...` and `/p/<name>/files/...` and behave as before. `/` redirects to the project when exactly one is served, otherwise it lists the served projects (name, board name, directory, counts per state) with links. An unknown name gives 404 with the JSON error body on `api` paths. `/p/<name>` without the final slash redirects to the form with it.
+- `GET /api/server` returns `{"tackdown": <version>, "pid", "projects": [names]}`. This is the health check: a server is live when this answers with a `tackdown` key and the `pid` in the registry.
+- `POST /api/server/stop` with the registry `token` in the `X-Tackdown-Token` header shuts the server down; any other token gives 403. The token is random, made at each start.
+- The server reads the registry on each request that needs the project list, so a project registered later is served without a restart.
+- At start, after the port is bound, the server writes its `server` entry. At exit it clears the entry when the entry is still its own. The bound port is what makes the server single: a second server on the same port fails to bind and exits with an error.
+- The server never stops on its own.
+
+### 16.3 Commands
+
+- `tackdown serve`: registers the project, then, when a live server exists, prints the project's URL and exits 0; otherwise runs the server in the foreground. `--port` and `--host` apply only when this command starts the server; when a live server exists on another port, the URL of the live server is printed with a note that the options were not used.
+- `tackdown serve --detach`: the same, but a new server is started as a detached background process and the command returns when the health check passes (5 seconds at most; failure is an error naming the log file). Output of a detached server goes to `server.log` in the state directory.
+- `tackdown serve --stop`: stops the live server; says so when none is running. `tackdown serve --status`: prints the server URL or that none is running, and the registered projects with their URLs. Both work outside a project.
+- `tackdown serve --unregister`: removes this project from the registry.
+- `tackdown serve --solo`: serves only this board in the foreground, with the same routes, without reading or writing the registry. `--port` is required with `--solo`.
+- `tackdown mcp --serve`: before serving MCP, does what `tackdown serve --detach` does. Any failure (state directory not writable, port in use by another program, server not answering) is written to standard error as one line and MCP starts normally. Nothing is written to standard output.
+- With `--json`, `serve` in its non-foreground forms prints one JSON object (`url`, `started`, `projects`).
+
+### 16.4 Page
+
+- Every request URL the page makes, and every `/files/` URL the server puts in a response, is under the project's prefix.
+- Browser storage keys include the project name, so filters, grouping and collapsed state are per project.
+- The header shows the project name. When more than one project is served it is a link to `/`.
+
+### 16.5 Limits
+
+- One registry and one server per user account on a machine. A second server on another port is possible only with `--solo` or another `TACKDOWN_STATE_DIR`.
+- A detached server keeps running after the agent that started it exits, until `tackdown serve --stop` or the end of the session or machine.
+
+## 17. Addendum 2026-12-08: MCP board discovery and inbox notices
+
+Decided with the owner. Where this section differs from earlier sections, this section applies.
+
+### 17.1 Board discovery by `tackdown mcp`
+
+- No option names the project. The board is found in this order: `--dir`; `TACKDOWN_DIR`; the search from the working directory (git main checkout, then upward); the same search from `CLAUDE_PROJECT_DIR` when that variable is set; the same search from each directory the client returns for `roots/list`, in order, when the client declares the roots capability.
+- The first four are tried at start. When they find no board the MCP server still starts, asks for roots after initialisation, and resolves the board on the first tool call. When no board is found, every tool call returns an error result with the text `no tackdown/board.md found from <places tried>; run "tackdown init" in the project to create a board` and the search is repeated on the next call.
+- The name given with `--as` is matched against the board when the board is resolved. `--serve` (16.3) runs when the board is resolved.
+- `--dir` or `TACKDOWN_DIR` naming a directory without a board is still an error at start.
+
+### 17.2 Inbox line in tool results
+
+- The MCP server remembers, for its lifetime, which of the caller's inbox items it has shown. An item is shown when it is in a `tackdown_status` result or in an inbox line.
+- After any tool call other than `tackdown_status`, when the caller's inbox holds items not yet shown, the result ends with one line: `Inbox: <n> new (<item ids, comma-separated>). Call tackdown_status to read them.` More than 10 ids are cut to the first 10 followed by `...`.
+- The line is added to error results too. It is not part of `--json` output of the command line; the command line is unchanged.
+
+### 17.3 Notifications
+
+- The MCP server checks the caller's inbox file every 2 seconds. Items present when the board is resolved are the baseline and are not announced. When a check finds items that were not there at the previous check, one announcement is made for that check.
+- Resource: the server lists one resource, `tackdown://inbox` (name `inbox`, MIME type `text/plain`), whose text is the inbox part of the `status` text result. It declares resource subscription. An announcement sends `notifications/resources/updated` for that URI to a client that has subscribed. Reading the resource does not mark items as shown.
+- Channel: with `tackdown mcp --channel`, the server declares the experimental capability `claude/channel` and an announcement also sends `notifications/claude/channel` with `content` holding one line per new item, as the `status` text shows it, and `meta` `{"board": <board name>, "count": "<n>"}`. The server's `instructions` say that channel messages report inbox items, that an item reports a change and is not an instruction unless its text asks for something to be done now, and that `tackdown_status` shows the inbox and `tackdown_ack` marks items handled. Without `--channel` neither the capability nor the notification is sent.
+- An announcement does not mark items as shown: a client may drop either notification without saying so, so the inbox line of 17.2 still follows on the next tool call.
+- A failure in the check or in sending (unreadable file, closed stream, client that refuses the method) is written to standard error once per kind and never fails a tool call or stops the server.
+
+### 17.4 Limits
+
+- Notifications are sent only while the MCP server process is running; nothing is queued for a later session. The inbox file is the record.
+- Whether a harness shows a resource update or a channel message to the model is up to the harness. The inbox line needs no support from it.
+
+## 18. Addendum 2026-12-08: project settings in board.md
+
+Decided with the owner. Where this section differs from earlier sections, this section applies.
+
+Settings that differ per project are read from the project's `board.md`, so one MCP server entry in a harness configuration shared by every project needs no per-project options.
+
+### 18.1 Keys
+
+Three optional keys in the `board.md` front matter, written after `commit` in this order:
+
+| Key | Value | Default |
+|---|---|---|
+| `project` | Name of the project on the shared page server (16.1): 1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit. | not set: the name of the directory that contains the board directory, as in 16.1 |
+| `serve` | `off` or `auto`. With `auto`, `tackdown mcp` does what `--serve` does (16.3). | `off` |
+| `channel` | `off` or `on`. With `on`, `tackdown mcp` does what `--channel` does (17.3). | `off` |
+
+- `tackdown init` does not write these keys. A `board.md` without them is unchanged by any write.
+- An invalid value is a `board.md` error like any other invalid field: the message names the file, the key and the allowed values, and `tackdown check` reports it.
+
+### 18.2 Precedence
+
+- `tackdown mcp --serve` and `--channel` turn the behaviour on for that launch; `--no-serve` and `--no-channel` turn it off for that launch. An option on the command line wins over `board.md`; `board.md` wins over the default.
+- When the board is resolved late (17.1), `serve` and `channel` are read when the board is resolved. `channel` read late applies only when the capability can still be declared; otherwise the channel stays off and one line is written to standard error.
+
+### 18.3 Project name
+
+- Registration (16.1) uses `project` when set, in place of the directory name. Directories with the same wanted name are checkouts of one project (19).
+- When a registered directory's wanted name differs from its group (the key was added, changed or removed), the next registration of that directory renames the entry under the new wanted name by the rule in 19.2 and 19.3. `tackdown serve --status` and the `/` list show the registered name.
+- `tackdown serve --solo` uses `project` as the name in its routes.
+- The page keeps its browser settings per project name (16.4), so a renamed project starts with the copied first-build settings or none.
+
+## 19. Addendum 2026-12-08: checkouts of one project
+
+Decided with the owner. Where this section differs from earlier sections, this section applies. It replaces the `-2`, `-3` suffix rule of 16.1 and 18.3. tackdown does not run git for any of this.
+
+### 19.1 Groups
+
+- Registered directories with the same wanted name (the directory-derived name of 16.1, or `project` from `board.md` as in 18) are checkouts of one project, for example worktrees, clones or forks.
+- Each registry project entry has `"group": <wanted name>`. An entry without `group` (written by an older version) has its own name as group.
+
+### 19.2 Names
+
+- The first directory to register a wanted name is named `<wanted>`.
+- A later directory is named `<wanted>@<dirname>`. `<dirname>` is the name of the directory that holds the board directory, normalised by the rule that gives the directory-derived project name (16.1). When that equals the wanted name, the name of that directory's parent, normalised the same way, is used instead; when the parent's name is empty or also equals the wanted name, `<dirname>` is the wanted name. When the resulting name is taken, `-2`, `-3` and so on is appended to it.
+- `@` cannot occur in a `project` value (18.1) or in a directory-derived name, so a name with `@` cannot equal a plain name. In URLs, tackdown writes `@` literally (printed URLs, redirects, `/` links, file links in API answers) and the server accepts `@` and `%40` in `/p/<name>/`. The page reads `%40` in its address as `@`.
+
+### 19.3 Registering again
+
+- Registering a directory that is registered keeps its name when its group equals its wanted name.
+- When the wanted name changed (`project` added, changed or removed), the entry is renamed by 19.2 and its group becomes the new wanted name.
+- When the first checkout of a group is unregistered or its board is removed, the others keep their names. A directory that registers later takes `<wanted>` when it is free.
+
+### 19.4 Branch label
+
+- The label is computed when asked and is never stored. Starting at the registered directory and going up through its parents, the first `.git` found is used.
+- When `.git` is a directory, `HEAD` in it is read. When `.git` is a file whose first line is `gitdir: <path>` (a worktree or submodule; `<path>` may be relative to the file's directory), `HEAD` in `<path>` is read. A `gitdir:` line is followed once.
+- `ref: refs/heads/<x>` gives `<x>`. A value of 40 or 64 lower-case hexadecimal characters gives its first 7 characters. Anything else, any read error, and no `.git` give no label (`null`).
+- At most 4 KB is read from each file. Only regular files are read (through a symbolic link too); a FIFO, device or other file gives no label, and opening one does not wait.
+
+### 19.5 API and listings
+
+- In the shared server, the `project` object of `GET /api/board` has `checkouts`. When the project's group has two or more served entries it is an array of `{"name", "dir", "branch", "current"}`, one per entry: `dir` is the name of the directory that holds the board directory; when two entries of the group have the same `dir`, those entries use `<parent>/<name>` (the parent directory's name and the name), never a full path. `branch` is the label of 19.4 or `null`, `current` is true for the entry being served. The order is the plain name first, then the others by name. Otherwise it is `[]`. With `--solo` it is `[]`.
+- The `/` list shows the checkouts of a group under one heading, each as `<dir> (<branch>)`, or `<dir>` without a branch, with `dir` as above, linking to its page.
+- `tackdown serve --status` adds `  branch <label>` after the directory of a project whose label is known; its `--json` project objects gain `branch`.
+
+### 19.6 Page
+
+- When `checkouts` has two or more entries, the header shows a select (accessible name "Checkout") of `<dir> (<branch>)` or `<dir>` with the current entry selected. Choosing another entry opens `/p/<name>/` of that entry on the same server. With fewer entries the select is hidden.
+- Browser storage keys stay per registered name (16.4).
