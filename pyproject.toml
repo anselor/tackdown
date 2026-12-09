@@ -50,3 +50,6 @@ packages = ["src/tackdown"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/tackdown", "/.github"]
