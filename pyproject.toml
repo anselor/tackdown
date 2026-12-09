@@ -24,6 +24,11 @@ classifiers = [
 ]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/anselor/tackdown"
+Documentation = "https://github.com/anselor/tackdown#readme"
+Issues = "https://github.com/anselor/tackdown/issues"
+
 [project.optional-dependencies]
 mcp = ["mcp>=2.3"]
 

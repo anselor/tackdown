@@ -2,14 +2,14 @@
 
 A local task board that you and your AI coding agents share. Cards are Markdown files in your repository; agents read and update them through a handful of tools; you watch and steer from a kanban page in your browser.
 
-![The board, grouped by epic](docs/img/board.png)
+![The board, grouped by epic](https://raw.githubusercontent.com/anselor/tackdown/main/docs/img/board.png)
 
 - **Local and git-friendly.** One Markdown file per card, in a `tackdown/` directory in your repository. No service, no account, readable diffs.
 - **Made for agents.** Seven operations (`status`, `list`, `show`, `add`, `edit`, `note`, `ack`) as MCP tools and as shell commands. The text they return is short and regular, and is checked against small self-hosted models.
 - **A page for you.** A board, a roadmap and an inbox at `http://127.0.0.1:8737/`. One page server shows every project you have registered.
 - **A two-way inbox.** Agents ask you questions on a card; you answer on the page; the agent is told the next time it uses a tool.
 
-![A tour of the page: board, card, pending actions, roadmap, inbox](docs/img/tour.gif)
+![A tour of the page: board, card, pending actions, roadmap, inbox](https://raw.githubusercontent.com/anselor/tackdown/main/docs/img/tour.gif)
 
 ## Install
 
@@ -53,7 +53,7 @@ codex mcp add tackdown -- tackdown mcp --as codex
 opencode mcp add --global tackdown -- tackdown mcp --as opencode
 ```
 
-Other harnesses, the JSON and TOML forms, and running without installing (`uvx`) are in [docs/mcp.md](docs/mcp.md).
+Other harnesses, the JSON and TOML forms, and running without installing (`uvx`) are in [docs/mcp.md](https://github.com/anselor/tackdown/blob/main/docs/mcp.md).
 
 **Skill.** The skill tells the agent when and how to use the board. `tackdown skill` prints it; save it where your harness looks for skills:
 
@@ -89,13 +89,13 @@ A note with `@claude` (or any agent's name) lands in that agent's inbox the same
 
 ## More
 
-- [docs/cli.md](docs/cli.md): every operation and its arguments, identity, where the board is found, git auto-commit, `tackdown check`, a Claude Code hook.
-- [docs/mcp.md](docs/mcp.md): MCP setup for other harnesses, settings in `board.md`, inbox notifications.
-- [docs/page.md](docs/page.md): the page server, several projects and checkouts, views, grouping, card links, saved views in `views.json`.
-- [docs/format.md](docs/format.md): the board file format.
-- [docs/api.md](docs/api.md): JSON output, the HTTP API and the Python API.
-- [evals/README.md](evals/README.md): the acceptance check with self-hosted models and its results.
-- [docs/releasing.md](docs/releasing.md): how a release is published.
+- [docs/cli.md](https://github.com/anselor/tackdown/blob/main/docs/cli.md): every operation and its arguments, identity, where the board is found, git auto-commit, `tackdown check`, a Claude Code hook.
+- [docs/mcp.md](https://github.com/anselor/tackdown/blob/main/docs/mcp.md): MCP setup for other harnesses, settings in `board.md`, inbox notifications.
+- [docs/page.md](https://github.com/anselor/tackdown/blob/main/docs/page.md): the page server, several projects and checkouts, views, grouping, card links, saved views in `views.json`.
+- [docs/format.md](https://github.com/anselor/tackdown/blob/main/docs/format.md): the board file format.
+- [docs/api.md](https://github.com/anselor/tackdown/blob/main/docs/api.md): JSON output, the HTTP API and the Python API.
+- [evals/README.md](https://github.com/anselor/tackdown/blob/main/evals/README.md): the acceptance check with self-hosted models and its results.
+- [docs/releasing.md](https://github.com/anselor/tackdown/blob/main/docs/releasing.md): how a release is published.
 
 tackdown does not sync with GitHub or GitLab issues, has no accounts or authentication (the page binds to localhost), does not merge boards that diverged on different branches, and has no estimates, sprints or custom fields. Tested on Linux; Windows and macOS are untested. The `tackboard` package on PyPI is a different, unrelated project.
 
@@ -110,4 +110,4 @@ uv run pytest -q
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/anselor/tackdown/blob/main/LICENSE).

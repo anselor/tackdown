@@ -84,4 +84,4 @@ jobs:
       - run: uv publish
 ```
 
-The workflow is not in the repository; add it as `.github/workflows/release.yml` when the GitHub repository and the trusted publisher exist.
+The workflow is not in the repository; add it as `.github/workflows/release.yml` once the trusted publisher is set up for `anselor/tackdown`.
