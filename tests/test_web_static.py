@@ -168,3 +168,10 @@ def test_old_unprefixed_settings_are_copied_once_to_a_project_with_none():
     assert 'stored("tackdown." + name)' in adopt and "store(KEY + name, old)" in adopt
     assert "removeItem" not in HTML                                  # old keys stay
     assert HTML.index("adoptOldSettings();") < HTML.index("const S = {")
+
+
+def test_card_class_is_not_the_pending_panel_class():
+    assert ".card.has-pending" in HTML and ".card.pending" not in HTML
+    start = HTML.index('h("article", {class: "card')
+    assert '" pending"' not in HTML[start:HTML.index("\n", start)]
+    assert '" has-pending"' in HTML[start:HTML.index("\n", start)]
