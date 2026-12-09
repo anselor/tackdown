@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tackdown"
+version = "0.1.0"
+description = "Local Markdown-file task tracker"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.optional-dependencies]
+mcp = ["mcp>=2.3"]
+
+[project.scripts]
+tackdown = "tackdown.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "mcp>=2.3"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tackdown"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
