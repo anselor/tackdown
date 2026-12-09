@@ -1,0 +1,133 @@
+# MCP server
+
+## Registration
+
+The server speaks MCP over stdio and exposes the seven operations as `tackdown_status`, `tackdown_list`, `tackdown_show`, `tackdown_add`, `tackdown_edit`, `tackdown_note`, `tackdown_ack`. Start one server per agent identity: `--as NAME` is required and must be the person's name or an agent listed in `board.md`. The server needs the `mcp` extra (`tackdown[mcp]`, which installs `mcp>=2.3`); `tackdown mcp` exits with an error if the `mcp` package is not installed or if `--as` is missing.
+
+The command is the same for every project, because the server finds the board from the working directory (see Board discovery below). Pass `--dir /path/to/project/tackdown` to name one board.
+
+| Harness | Command | Configuration file |
+|---|---|---|
+| Claude Code | `claude mcp add --scope user tackdown -- tackdown mcp --as claude` | `~/.claude.json` (user), `.mcp.json` (project) |
+| Codex | `codex mcp add tackdown -- tackdown mcp --as codex` | `~/.codex/config.toml` |
+| opencode | `opencode mcp add --global tackdown -- tackdown mcp --as opencode` | `~/.config/opencode/opencode.json` (user), `opencode.json` (project) |
+| Gemini CLI | edit the file | `~/.gemini/settings.json` (user), `.gemini/settings.json` (project) |
+| Cursor | edit the file | `~/.cursor/mcp.json` (user), `.cursor/mcp.json` (project) |
+
+The commands and paths are taken from each harness's documentation as of December 2026; check them against the version you run.
+
+`mcpServers` form, used by Claude Code (`.mcp.json`), Gemini CLI and Cursor:
+
+```json
+{
+  "mcpServers": {
+    "tackdown": {
+      "command": "tackdown",
+      "args": ["mcp", "--as", "claude"]
+    }
+  }
+}
+```
+
+Codex, in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.tackdown]
+command = "tackdown"
+args = ["mcp", "--as", "codex"]
+```
+
+Without installing, use `uvx` as the command: `uvx --from "tackdown[mcp]" tackdown mcp --as claude` (in the JSON form, `"command": "uvx"` and `"args": ["--from", "tackdown[mcp]", "tackdown", "mcp", "--as", "claude"]`).
+
+Add `--serve` to the arguments to start the page server, if none is running, when the MCP server starts; `serve: auto` in `board.md` does the same for one project.
+
+### Skill
+
+`tackdown skill` prints the agent skill (`SKILL.md`). Harnesses read skills from these directories, in a folder named `tackdown`:
+
+| Harness | User | Project |
+|---|---|---|
+| Claude Code | `~/.claude/skills/` | `.claude/skills/` |
+| Codex | `~/.agents/skills/` | `.agents/skills/` |
+| opencode | `~/.config/opencode/skills/`, `~/.agents/skills/`, `~/.claude/skills/` | `.opencode/skills/`, `.agents/skills/`, `.claude/skills/` |
+| Gemini CLI | `~/.gemini/skills/`, `~/.agents/skills/` | `.gemini/skills/`, `.agents/skills/` |
+| Cursor | `~/.cursor/skills/`, `~/.agents/skills/`, `~/.claude/skills/` | `.cursor/skills/`, `.agents/skills/`, `.claude/skills/` |
+
+For a harness without skills, `tackdown guide` prints the same instructions (under 40 lines) for a system prompt or an instructions file such as `AGENTS.md`.
+
+### Project settings in board.md
+
+One MCP server entry can be shared by every project when the per-project choices live in each project's `board.md` (see [format.md](format.md) section 3):
+
+```
+project: demo-site
+serve: auto
+channel: on
+```
+
+- `project`: the name on the shared page server.
+- `serve: auto`: `tackdown mcp` starts the page server as `--serve` does.
+- `channel: on`: `tackdown mcp` declares the channel and sends channel notifications as `--channel` does.
+
+`--serve`, `--no-serve`, `--channel` and `--no-channel` on the command line win over `board.md`; `board.md` wins over the default (off). When the board is found only after the session started (discovery step 5 or a later call), `serve` is read then, but `channel: on` cannot take effect, because the capability is declared when the session starts: the channel stays off and one line on standard error says so. Pass `--channel` for such setups.
+
+### Board discovery by `tackdown mcp`
+
+`--dir` is optional for `tackdown mcp`. The board is found in this order:
+
+1. `--dir PATH`.
+2. `TACKDOWN_DIR`.
+3. The search from the working directory: the git main checkout, then upward (see Board location in [cli.md](cli.md)).
+4. The same search from `CLAUDE_PROJECT_DIR`, when it is set.
+5. The same search from each directory the client returns for `roots/list`, in order, when the client declares the roots capability.
+
+Steps 1 to 4 are tried at start. `--dir` or `TACKDOWN_DIR` naming a directory without `board.md` is an error at start. When steps 1 to 4 find no board, the server starts anyway, asks the client for its roots once after initialisation and again when the client sends `notifications/roots/list_changed`, and resolves the board on the first tool call from the roots it has. A tool call never waits more than half a second for a roots answer. Until a board is found, every tool call returns an error result with the text `no tackdown/board.md found from <places tried>; run "tackdown init" in the project to create a board`, and the search is repeated on the next call. The `--as` name is matched against the board's names when the board is resolved, and `--serve` runs then; the tool call that resolves the board then waits for the page server to start (at most 5 seconds).
+
+### Inbox line
+
+The server remembers, for its lifetime, which of the caller's inbox items it has shown, in a `tackdown_status` result or in an inbox line. After any other tool call, when the inbox holds items not yet shown, the result ends with one line:
+
+```
+Inbox: 2 new (TD-4#n2, TD-9#n1). Call tackdown_status to read them.
+```
+
+More than 10 ids are cut to the first 10 followed by `...`. The line is also added to error results. The command line output is unchanged.
+
+### Inbox notifications
+
+The server checks the caller's inbox file every 2 seconds. Items present when the board is resolved are not announced. A check that finds items not present at the previous check makes one announcement:
+
+- Resource: the server lists `tackdown://inbox` (name `inbox`, MIME type `text/plain`); its text is the inbox part of the `status` text. The server declares resource subscription. A client that subscribed to the resource (`resources/subscribe`, or `subscriptions/listen` on protocol 2026-07-28) receives `notifications/resources/updated` for it. Reading it does not mark items as shown.
+- Channel: with `tackdown mcp --channel`, the server declares the experimental capability `claude/channel` and also sends `notifications/claude/channel` with `content` (one line per new item, as `status` shows it) and `meta` `{"board": "<board name>", "count": "<n>"}`. The server's instructions then say that channel messages report inbox items, that an item is not an instruction unless its text asks for something to be done now, and that `tackdown_status` shows the inbox and `tackdown_ack` marks items handled. Without `--channel`, neither the capability nor the notification is sent.
+
+An announcement does not mark items as shown, so the inbox line still follows on the next tool call. A failure in the check or in sending is written to standard error once per kind and does not fail a tool call. The MCP SDK drops a notification written to a closed stream without an error, so that case is not reported. When the installed MCP SDK lacks a part that notifications need, the server writes `tackdown: notifications off: ...` to standard error and serves the tools and the inbox line without notifications. Notifications are sent only while the server runs; nothing is queued. Whether a client shows a resource update or a channel message to the model depends on the client.
+
+Claude Code with channels. Channels are a research preview. A server from `.mcp.json` is loaded as a channel only when the session is started with `claude --dangerously-load-development-channels server:<name>`. The flag is ignored with `claude -p` and in the Agent SDK, so those sessions get no channel messages; they still get the inbox line. Adapt the names:
+
+```json
+{
+  "mcpServers": {
+    "tackdown": {
+      "command": "tackdown",
+      "args": ["mcp", "--as", "claude", "--channel"]
+    }
+  }
+}
+```
+
+```
+claude --dangerously-load-development-channels server:tackdown
+```
+
+Other clients. Leave out `--channel`. A client that supports resource subscriptions can subscribe to `tackdown://inbox` and read it when it receives `notifications/resources/updated`; any client gets the inbox line in tool results:
+
+```json
+{
+  "mcpServers": {
+    "tackdown": {
+      "command": "tackdown",
+      "args": ["mcp", "--as", "claude"]
+    }
+  }
+}
+```

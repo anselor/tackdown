@@ -47,8 +47,24 @@ def test_format_card_example_values():
     assert card.notes[1].ref == "n1"
 
 
-def test_readme_hook_recipe_and_commands_exist():
+def _user_docs() -> str:
+    return "\n".join((ROOT / name).read_text(encoding="utf-8")
+                     for name in ("README.md", "docs/cli.md", "docs/mcp.md", "docs/page.md"))
+
+
+def test_readme_is_short_and_links_the_other_docs():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert len(text.splitlines()) <= 120
+    for name in ("docs/cli.md", "docs/mcp.md", "docs/page.md", "docs/format.md", "docs/api.md",
+                 "docs/releasing.md", "evals/README.md", "docs/img/board.png", "docs/img/tour.gif"):
+        assert name in text and (ROOT / name).is_file(), name
+    for needle in ("tackdown init", "tackdown mcp --as", "tackdown skill", "tackdown serve --detach",
+                   "http://127.0.0.1:8737/", "claude mcp add", "codex mcp add", "opencode mcp add"):
+        assert needle in text, needle
+
+
+def test_readme_hook_recipe_and_commands_exist():
+    text = _user_docs()
     for needle in ("tackdown init", "tackdown serve", "tackdown mcp --as", "UserPromptSubmit",
                    "tackdown status --as", "tackdown check", "tackdown guide", "TACKDOWN_AGENT",
                    "tackboard", "mcp>=2.3", "uv sync", "uv run pytest -q"):
@@ -106,8 +122,7 @@ def test_readme_links_api_doc():
 
 
 def test_docs_cover_card_links_and_the_files_route():
-    api, readme, fmt = _api_doc(), (ROOT / "README.md").read_text(encoding="utf-8"), \
-        (ROOT / "docs/format.md").read_text(encoding="utf-8")
+    api, readme, fmt = _api_doc(), _user_docs(), (ROOT / "docs/format.md").read_text(encoding="utf-8")
     assert "`/files/<path>`" in api and "/files/" in readme
     assert "| `links` |" in fmt and "### 5.4 Links" in fmt
     for key in ("`value`", "`url`", "`href`", "`exists`", "`kind`"):
@@ -124,7 +139,7 @@ def test_docs_cover_saved_views():
 
     api, fmt = _api_doc(), (ROOT / "docs/format.md").read_text(encoding="utf-8")
     assert "| `views` | array of View |" in api and "### 2.11 `PUT /api/views`" in api
-    assert "views.json" in fmt and "`views.json`" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "views.json" in fmt and "`views.json`" in _user_docs()
     assert all(f"`{key}`" in fmt for key in views.FILTER_KEYS)
     example = re.search(r"Example:\n\n```\n(\[.*?\])\n```", fmt, re.DOTALL).group(1)
     assert views.validate(_json.loads(example))
