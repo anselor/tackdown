@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import time
@@ -183,3 +184,15 @@ def test_guide_without_board_uses_user(tmp_path, capsys, monkeypatch):
     assert main(["guide"]) == 0
     out = capsys.readouterr().out
     assert "@user" in out and "{human}" not in out
+
+
+def test_skill_prints_the_skill_file_without_a_board(tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+
+    monkeypatch.chdir(tmp_path)
+    src = Path(__file__).resolve().parents[1]
+    done = subprocess.run([sys.executable, "-m", "tackdown", "skill"], capture_output=True,
+                          env={**os.environ, "PYTHONPATH": str(src / "src")})
+    assert done.returncode == 0
+    assert done.stdout == (src / "skills/tackdown/SKILL.md").read_bytes()

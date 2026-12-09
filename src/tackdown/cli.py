@@ -62,6 +62,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--human", default="user", help="Name of the person. Default: user.")
     command("check", "Validate every board file and reference.")
     command("guide", "Print the agent instructions.")
+    command("skill", "Print the agent skill file (SKILL.md).")
     p = command("milestone", "Add or edit milestones.")
     msub = p.add_subparsers(dest="action", required=True, metavar="ACTION")
     for action in ("add", "edit"):
@@ -152,6 +153,24 @@ def _guide(args: argparse.Namespace) -> int:
     except BoardError:
         human = "user"
     print(text.replace("{human}", human), end="")
+    return 0
+
+
+def _skill(args: argparse.Namespace) -> int:
+    """Print SKILL.md: the packaged copy, else the repository file of a source checkout."""
+    packaged = resources.files("tackdown").joinpath("SKILL.md")
+    source = Path(__file__).resolve().parents[2] / "skills" / "tackdown" / "SKILL.md"
+    try:
+        data = packaged.read_bytes()
+    except OSError:
+        try:
+            data = source.read_bytes()
+        except OSError:
+            print("error: the skill file is not available", file=sys.stderr)
+            return 1
+    sys.stdout.flush()
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
     return 0
 
 
@@ -311,7 +330,7 @@ def _operation(args: argparse.Namespace) -> int:
     return 0
 
 
-_COMMANDS = {"init": _init, "check": _check, "guide": _guide, "milestone": _milestone,
+_COMMANDS = {"init": _init, "check": _check, "guide": _guide, "skill": _skill, "milestone": _milestone,
              "serve": _serve, "mcp": _mcp}
 
 

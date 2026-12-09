@@ -4,11 +4,24 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tackdown"
-version = "0.1.0"
-description = "Local Markdown-file task tracker"
+dynamic = ["version"]
+description = "A local task board shared by a person and AI coding agents: Markdown files in the repository, MCP tools, and a kanban page"
+readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
+keywords = ["kanban", "task-tracker", "mcp", "agents", "markdown"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Bug Tracking",
+]
 dependencies = []
 
 [project.optional-dependencies]
@@ -20,8 +33,14 @@ tackdown = "tackdown.cli:main"
 [dependency-groups]
 dev = ["pytest>=8", "mcp>=2.3"]
 
+[tool.hatch.version]
+path = "src/tackdown/__init__.py"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/tackdown"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"skills/tackdown/SKILL.md" = "tackdown/SKILL.md"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
