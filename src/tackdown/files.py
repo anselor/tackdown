@@ -8,10 +8,14 @@ from .links import link_problem
 from .model import (MILESTONE_STATES, PRIORITIES, STATES, TYPES,
                     BoardConfig, Card, InboxItem, Milestone, Note)
 
-CARD_ORDER = ("id", "title", "type", "state", "priority", "owner", "milestone", "parent",
+CARD_ORDER = ("id", "title", "type", "state", "priority", "assignee", "milestone", "parent",
               "labels", "links", "created", "updated")
 _CARD_WIDE = ("links",)
-BOARD_ORDER = ("name", "prefix", "human", "agents", "default_owner", "commit", "project", "serve", "channel")
+BOARD_ORDER = ("name", "prefix", "human", "agents", "default_agent", "commit", "project", "serve", "channel")
+# Keys written before the rename to `assignee` (design 21): read, never written. The pair is
+# (current key, former key); when a file has both, the current key wins and `check` warns.
+CARD_RENAMED = ("assignee", "owner")
+BOARD_RENAMED = ("default_agent", "default_owner")
 PROJECT_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,39}")
 MILESTONE_ORDER = ("id", "title", "state", "order")
 
@@ -41,6 +45,25 @@ def _split_front(text: str, source: str, known: tuple[str, ...],
     meta, body = frontmatter.parse(text, source, wide)
     extra = {k: v for k, v in meta.items() if k not in known}
     return meta, extra, body
+
+
+def _renamed(meta: dict, extra: dict, renamed: tuple[str, str]) -> bool:
+    """Read the former key as the current one and drop it from `extra`, so a write leaves it out.
+    Returns whether both keys were present."""
+    current, former = renamed
+    if former not in meta:
+        return False
+    extra.pop(former, None)
+    value = meta.pop(former)
+    if current in meta:
+        return True
+    meta[current] = value
+    return False
+
+
+def renamed_key_conflict(item: object) -> tuple[str, str] | None:
+    """(current key, former key) when the file that `item` was read from had both keys."""
+    return getattr(item, "_renamed_conflict", None)
 
 
 def _scalar(meta: dict, key: str, source: str, required: bool = False) -> str | None:
@@ -88,13 +111,14 @@ def _strip_blank(text: str) -> str:
 
 def parse_card(text: str, source: str) -> Card:
     meta, extra, rest = _split_front(text, source, CARD_ORDER, _CARD_WIDE)
+    both = _renamed(meta, extra, CARD_RENAMED)
     card = Card(
         id=_scalar(meta, "id", source, required=True),
         title=_scalar(meta, "title", source, required=True),
         type=_choice(meta, "type", TYPES, source),
         state=_choice(meta, "state", STATES, source),
         priority=_choice(meta, "priority", PRIORITIES, source, default="normal"),
-        owner=_scalar(meta, "owner", source),
+        assignee=_scalar(meta, "assignee", source),
         milestone=_scalar(meta, "milestone", source),
         parent=_scalar(meta, "parent", source),
         labels=_list(meta, "labels", source),
@@ -119,6 +143,8 @@ def parse_card(text: str, source: str) -> Card:
     card.body = unescape_text(_strip_blank("\n".join(description)))
     card.next = unescape_text(_strip_blank("\n".join(next_lines)))
     card.notes = _parse_notes(note_lines or [], source, notes_first_line)
+    if both:
+        card._renamed_conflict = CARD_RENAMED
     return card
 
 
@@ -152,7 +178,7 @@ def _parse_notes(lines: list[str], source: str, first_line: int) -> list[Note]:
 def emit_card(card: Card) -> str:
     meta = {
         "id": card.id, "title": card.title, "type": card.type, "state": card.state,
-        "priority": card.priority, "owner": card.owner, "milestone": card.milestone,
+        "priority": card.priority, "assignee": card.assignee, "milestone": card.milestone,
         "parent": card.parent, "labels": card.labels, "links": card.links, "created": card.created,
         "updated": card.updated, **card.extra,
     }
@@ -200,12 +226,13 @@ def emit_milestone(m: Milestone) -> str:
 
 def parse_board(text: str, source: str) -> BoardConfig:
     meta, extra, rest = _split_front(text, source, BOARD_ORDER)
-    return BoardConfig(
+    both = _renamed(meta, extra, BOARD_RENAMED)
+    config = BoardConfig(
         name=_scalar(meta, "name", source, required=True),
         prefix=_scalar(meta, "prefix", source, required=True),
         human=_scalar(meta, "human", source, required=True),
         agents=_list(meta, "agents", source),
-        default_owner=_scalar(meta, "default_owner", source),
+        default_agent=_scalar(meta, "default_agent", source),
         commit=_choice(meta, "commit", ("off", "auto"), source, default="off"),
         summary=_free_text(rest),
         extra=extra,
@@ -213,6 +240,9 @@ def parse_board(text: str, source: str) -> BoardConfig:
         serve=_optional_choice(meta, "serve", ("off", "auto"), source),
         channel=_optional_choice(meta, "channel", ("off", "on"), source),
     )
+    if both:
+        config._renamed_conflict = BOARD_RENAMED
+    return config
 
 
 def _optional_choice(meta: dict, key: str, accepted: tuple[str, ...], source: str) -> str | None:
@@ -232,7 +262,7 @@ def _project(meta: dict, source: str) -> str | None:
 
 def emit_board(cfg: BoardConfig) -> str:
     meta = {"name": cfg.name, "prefix": cfg.prefix, "human": cfg.human, "agents": cfg.agents,
-            "default_owner": cfg.default_owner, "commit": cfg.commit,
+            "default_agent": cfg.default_agent, "commit": cfg.commit,
             "project": cfg.project, "serve": cfg.serve, "channel": cfg.channel, **cfg.extra}
     return frontmatter.emit(meta, cfg.summary + "\n" if cfg.summary else "", BOARD_ORDER, quoted=("name",),
                             keep_empty=("agents",))

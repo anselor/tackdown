@@ -33,18 +33,18 @@ class Op:
 
 _CARD_ID = Param("id", "Card id, like TD-17.", required=True, positional=True)
 _MILESTONE = "Milestone id, like M1."
-_OWNER = "Person or agent name."
+_ASSIGNEE = "Agent or person the card is assigned to."
 
 OPS: tuple[Op, ...] = (
     Op("status", "Show the board summary and your inbox. Start here.", (), False),
     Op("list", "List cards, one line each. Done cards and epics are hidden unless you filter for them.", (
         Param("state", "Only cards in this state.", STATES),
         Param("type", "Only cards of this type.", TYPES),
-        Param("owner", _OWNER),
+        Param("assignee", _ASSIGNEE),
         Param("milestone", _MILESTONE),
         Param("parent", "Only children of this card id, like TD-3."),
         Param("label", "Only cards with this label."),
-        Param("mine", "yes shows only cards you own.", _YES_NO),
+        Param("mine", "yes shows only cards assigned to you.", _YES_NO),
         Param("offset", "Number of cards to skip, like 30."),
         Param("count", "Number of cards to show, default 30."),
     ), False),
@@ -57,7 +57,7 @@ OPS: tuple[Op, ...] = (
         Param("milestone", _MILESTONE),
         Param("parent", "Parent card id, like TD-3."),
         Param("priority", "Card priority, default normal.", PRIORITIES),
-        Param("owner", _OWNER),
+        Param("assignee", _ASSIGNEE),
         Param("prefix", "Id prefix for the new card, like TD."),
         Param("links", "Comma-separated repository paths or http(s) URLs, like docs/plan.md."),
     ), True),
@@ -66,7 +66,7 @@ OPS: tuple[Op, ...] = (
         Param("state", "New state.", STATES),
         Param("title", "New title."),
         Param("priority", "New priority.", PRIORITIES),
-        Param("owner", "Person or agent name, or none to clear."),
+        Param("assignee", "Agent or person to assign the card to, or none to clear."),
         Param("milestone", "Milestone id like M1, or none to clear."),
         Param("parent", "Parent card id like TD-3, or none to clear."),
         Param("labels", "Comma-separated labels like ui,fast, or none to clear."),
@@ -179,11 +179,11 @@ def run_op(board: Board, name: str, args: Mapping[str, object], actor: str | Non
         return _result(result, f"Created {result.card.id}")
     if op.name == "edit":
         card_id = given.pop("id")
-        was_unowned = board.show(card_id).owner is None and "owner" not in given
+        was_unassigned = board.show(card_id).assignee is None and "assignee" not in given
         result = board.edit(card_id, **given, actor=actor)
         first = f"Updated {result.card.id}"
-        if was_unowned and result.card.owner is not None and result.card.owner == actor:
-            first += f"\nYou ({actor}) are now the owner of {result.card.id}."
+        if was_unassigned and result.card.assignee is not None and result.card.assignee == actor:
+            first += f"\n{result.card.id} is now assigned to you ({actor})."
         return _result(result, first)
     if op.name == "note":
         card_id, text = given.pop("id"), given.pop("text")

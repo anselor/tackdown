@@ -12,16 +12,16 @@ def test_add_allocates_ids_per_prefix_and_stamps_times(board):
     b = board.add("Second", type="bug", prefix="ux", actor="alpha").card
     c = board.add("Third", actor="alpha").card
     assert (a.id, b.id, c.id) == ("TD-1", "UX-1", "TD-2")
-    assert a.created == a.updated == "2026-12-06T12:00:00Z" and (a.state, a.priority, a.owner) == ("todo", "normal", None)
+    assert a.created == a.updated == "2026-12-06T12:00:00Z" and (a.state, a.priority, a.assignee) == ("todo", "normal", None)
 
 
 def test_add_validates_references(board, store):
     store.write_milestone(Milestone("M5", "M5", "active", 20))
     epic = board.add("E", type="epic", actor="claude").card
-    ok = board.add("child", parent=epic.id.lower(), milestone="m5", owner="Alpha", actor="claude").card
-    assert (ok.parent, ok.milestone, ok.owner) == (epic.id, "M5", "alpha")
+    ok = board.add("child", parent=epic.id.lower(), milestone="m5", assignee="Alpha", actor="claude").card
+    assert (ok.parent, ok.milestone, ok.assignee) == (epic.id, "M5", "alpha")
     for kw, needle in [({"type": "story"}, "epic, feature, bug, task"), ({"parent": ok.id}, "epic"),
-                       ({"owner": "ghost"}, "alpha"), ({"milestone": "M9"}, "M5"), ({"priority": "top"}, "urgent"),
+                       ({"assignee": "ghost"}, "alpha"), ({"milestone": "M9"}, "M5"), ({"priority": "top"}, "urgent"),
                        ({"prefix": "9x"}, "prefix")]:
         with pytest.raises(BadRequest, match=needle):
             board.add("x", actor="claude", **kw)
@@ -45,8 +45,8 @@ def test_invalid_actor_is_refused_with_the_rule(board):
 
 def test_edit_state_active_claims_unowned_card(board):
     c = board.add("x", actor="claude").card
-    assert board.edit(c.id, state="ACTIVE", actor="alpha").card.owner == "alpha"
-    assert board.edit(c.id, state="verify", actor="beta").card.owner == "alpha"
+    assert board.edit(c.id, state="ACTIVE", actor="alpha").card.assignee == "alpha"
+    assert board.edit(c.id, state="verify", actor="beta").card.assignee == "alpha"
 
 
 def test_edit_blocked_requires_note(board):
@@ -59,9 +59,9 @@ def test_edit_blocked_requires_note(board):
 
 
 def test_edit_none_clears_and_untouched_fields_stay(board):
-    c = board.add("x", owner="alpha", priority="high", actor="claude").card
-    r = board.edit(c.id, owner="none", labels=["ui", "fast"], next="do it", actor="claude").card
-    assert (r.owner, r.priority, r.labels, r.next, r.title) == (None, "high", ["ui", "fast"], "do it", "x")
+    c = board.add("x", assignee="alpha", priority="high", actor="claude").card
+    r = board.edit(c.id, assignee="none", labels=["ui", "fast"], next="do it", actor="claude").card
+    assert (r.assignee, r.priority, r.labels, r.next, r.title) == (None, "high", ["ui", "fast"], "do it", "x")
     assert board.edit(c.id, labels=[], actor="claude").card.labels == []
     assert board.edit(c.id, next="NONE", actor="claude").card.next == ""
 

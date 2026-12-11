@@ -25,33 +25,33 @@ def test_init_without_arguments(tmp_path):
     project = tmp_path / "my-project"
     store = init_board(project / "tackdown")
     config = store.read_config()
-    assert (config.name, config.prefix, config.human, config.agents, config.default_owner) == (
+    assert (config.name, config.prefix, config.human, config.agents, config.default_agent) == (
         "my-project", "MP", "user", [], None)
     text = (project / "tackdown" / "board.md").read_text()
-    assert "default_owner" not in text and "agents: []" in text
-    assert config.default_agent is None
+    assert "default_agent" not in text and "agents: []" in text
+    assert config.effective_default_agent is None
 
 
-def test_init_default_owner_must_be_an_agent(tmp_path):
-    with pytest.raises(BadRequest, match="default_owner"):
-        init_board(tmp_path / "a" / "tackdown", default_owner="claude")
-    with pytest.raises(BadRequest, match="default_owner"):
-        init_board(tmp_path / "b" / "tackdown", agents=["codex"], default_owner="claude")
+def test_init_default_agent_must_be_an_agent(tmp_path):
+    with pytest.raises(BadRequest, match="default_agent"):
+        init_board(tmp_path / "a" / "tackdown", default_agent="claude")
+    with pytest.raises(BadRequest, match="default_agent"):
+        init_board(tmp_path / "b" / "tackdown", agents=["codex"], default_agent="claude")
 
 
-def test_default_agent_is_default_owner_else_the_first_agent(tmp_path):
+def test_default_agent_is_default_agent_else_the_first_agent(tmp_path):
     first = init_board(tmp_path / "a" / "tackdown", agents=["codex", "claude"]).read_config()
-    assert first.default_owner is None and first.default_agent == "codex"
+    assert first.default_agent is None and first.effective_default_agent == "codex"
     chosen = init_board(tmp_path / "b" / "tackdown", agents=["codex", "claude"],
-                        default_owner="claude").read_config()
-    assert chosen.default_agent == "claude"
+                        default_agent="claude").read_config()
+    assert chosen.effective_default_agent == "claude"
 
 
 def test_board_with_both_keys_is_written_back_unchanged(tmp_path):
     root = tmp_path / "tackdown"
-    init_board(root, name="Demo", prefix="DM", agents=["claude", "alpha"], default_owner="claude")
+    init_board(root, name="Demo", prefix="DM", agents=["claude", "alpha"], default_agent="claude")
     before = (root / "board.md").read_bytes()
-    assert b"default_owner: claude" in before
+    assert b"default_agent: claude" in before
     store = Store(root)
     store.write_config(store.read_config())
     assert (root / "board.md").read_bytes() == before
@@ -60,13 +60,13 @@ def test_board_with_both_keys_is_written_back_unchanged(tmp_path):
 def test_board_without_the_optional_keys_parses_and_round_trips():
     text = '---\nname: "Demo"\nprefix: DM\nhuman: user\nagents: []\ncommit: off\n---\n'
     config = files.parse_board(text, "board.md")
-    assert config.agents == [] and config.default_owner is None
+    assert config.agents == [] and config.default_agent is None
     assert files.emit_board(config) == text
     no_agents_key = files.parse_board('---\nname: "Demo"\nprefix: DM\nhuman: user\n---\n', "board.md")
     assert no_agents_key.agents == []
 
 
-def test_check_accepts_a_board_without_agents_or_default_owner(tmp_path):
+def test_check_accepts_a_board_without_agents_or_default_agent(tmp_path):
     from tackdown.board import Board
 
     assert Board(init_board(tmp_path / "p" / "tackdown").root).check() == []
@@ -80,7 +80,7 @@ def test_cli_init_without_arguments(tmp_path, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert 'Next: tackdown --as NAME add "First task"' in out
     config = Store(project / "tackdown").read_config()
-    assert (config.name, config.prefix, config.agents, config.default_owner) == (
+    assert (config.name, config.prefix, config.agents, config.default_agent) == (
         "table formatter v2", "TFV", [], None)
 
 
@@ -164,9 +164,9 @@ def test_valid_names_include_digits_dots_and_forty_characters(empty_board):
 def test_owner_filters_and_mentions_still_need_a_known_name(empty_board):
     card = empty_board.add("x", actor="codex").card.id
     with pytest.raises(BadRequest, match="use one of user, codex"):
-        empty_board.edit(card, owner="stranger", actor="codex")
+        empty_board.edit(card, assignee="stranger", actor="codex")
     with pytest.raises(BadRequest, match="use one of user, codex"):
-        empty_board.list(owner="stranger")
+        empty_board.list(assignee="stranger")
     result = empty_board.note(card, "ask @claude about it", actor="codex")
     assert empty_board.store.read_inbox("codex") == [] and agents(empty_board) == ["codex"]
     assert not (empty_board.store.root / "inbox" / "claude.md").exists()
@@ -190,16 +190,16 @@ def test_cli_as_a_new_name_works(tmp_path, capsys, monkeypatch):
 def test_check_warns_about_an_agent_with_nothing(tmp_path):
     from tackdown.model import InboxItem
 
-    board = Board(init_board(tmp_path / "p" / "tackdown", agents=["lead", "owner", "writer", "held", "idle"],
-                             default_owner="lead").root)
-    board.add("owned", owner="owner", actor="user")
+    board = Board(init_board(tmp_path / "p" / "tackdown", agents=["lead", "assignee", "writer", "held", "idle"],
+                             default_agent="lead").root)
+    board.add("owned", assignee="assignee", actor="user")
     card = board.add("noted", actor="user").card.id
     board.note(card, "hi", actor="writer")
     board.store.write_inbox("held", [InboxItem(f"{card}#n1", "2026-12-11T10:00:00Z", "writer", False, "s")])
     board.store.write_inbox("idle", [])
     found = [(p.level, p.path, p.message) for p in board.check()]
-    assert found == [("warning", "board.md", "agent lead owns no card, has written no note and has no inbox items"),
-                     ("warning", "board.md", "agent idle owns no card, has written no note and has no inbox items")]
+    assert found == [("warning", "board.md", "agent lead has no assigned card, has written no note and has no inbox items"),
+                     ("warning", "board.md", "agent idle has no assigned card, has written no note and has no inbox items")]
 
 
 @pytest.mark.skipif(__import__("shutil").which("git") is None, reason="git is not installed")
@@ -239,14 +239,14 @@ def inbox_ids(board, name):
     return [item.id for item in board.store.read_inbox(name)]
 
 
-def routed_board(tmp_path, agents=("claude", "alpha", "beta"), default_owner=None):
-    return Board(init_board(tmp_path / "r" / "tackdown", agents=list(agents), default_owner=default_owner).root)
+def routed_board(tmp_path, agents=("claude", "alpha", "beta"), default_agent=None):
+    return Board(init_board(tmp_path / "r" / "tackdown", agents=list(agents), default_agent=default_agent).root)
 
 
 @pytest.mark.parametrize("state", ["todo", "blocked", "verify", "done"])
 def test_person_note_goes_to_the_owner_in_any_state(tmp_path, state):
     board = routed_board(tmp_path)
-    make_card(board.store, "RE-1", state=state, owner="alpha")
+    make_card(board.store, "RE-1", state=state, assignee="alpha")
     board.note("RE-1", "please look", actor="user")
     assert inbox_ids(board, "alpha") == ["RE-1#n1"]
     assert inbox_ids(board, "claude") == [] and inbox_ids(board, "user") == []
@@ -257,7 +257,7 @@ def test_person_note_on_an_unowned_card_goes_to_the_default_agent(tmp_path):
     make_card(first.store, "RE-1")
     first.note("RE-1", "please look", actor="user")
     assert inbox_ids(first, "claude") == ["RE-1#n1"]
-    chosen = routed_board(tmp_path / "b", default_owner="beta")
+    chosen = routed_board(tmp_path / "b", default_agent="beta")
     make_card(chosen.store, "RE-1")
     chosen.note("RE-1", "please look", actor="user")
     assert inbox_ids(chosen, "beta") == ["RE-1#n1"] and inbox_ids(chosen, "claude") == []
@@ -272,28 +272,28 @@ def test_person_note_with_no_agent_reaches_nobody(tmp_path):
 
 def test_person_note_that_reaches_someone_is_not_also_sent_to_the_owner(tmp_path):
     board = routed_board(tmp_path)
-    make_card(board.store, "RE-1", owner="alpha")
+    make_card(board.store, "RE-1", assignee="alpha")
     board.note("RE-1", "@beta can you check", actor="user")
     assert inbox_ids(board, "beta") == ["RE-1#n1"] and inbox_ids(board, "alpha") == []
 
 
 def test_the_author_never_receives(tmp_path):
     board = routed_board(tmp_path)
-    make_card(board.store, "RE-1", owner="user")
+    make_card(board.store, "RE-1", assignee="user")
     board.note("RE-1", "note to self @user", actor="user")
     assert inbox_ids(board, "user") == [] and inbox_ids(board, "claude") == ["RE-1#n1"]
 
 
 def test_person_edit_note_and_change_notes_reach_the_owner(tmp_path):
     board = routed_board(tmp_path)
-    make_card(board.store, "RE-1", owner="alpha")
+    make_card(board.store, "RE-1", assignee="alpha")
     board.edit("RE-1", state="blocked", note="waiting on the vendor", actor="user")
     assert inbox_ids(board, "alpha") == ["RE-1#n1", "RE-1#n2"]
 
 
 def test_submitted_batch_reaches_the_owner_or_the_default_agent(tmp_path):
     board = routed_board(tmp_path)
-    make_card(board.store, "RE-1", owner="alpha")
+    make_card(board.store, "RE-1", assignee="alpha")
     make_card(board.store, "RE-2")
     draft.draft_add(board, "RE-1", "priority", "high")
     draft.draft_add(board, "RE-2", "note", "what about this")
@@ -304,7 +304,7 @@ def test_submitted_batch_reaches_the_owner_or_the_default_agent(tmp_path):
 
 def test_agent_writing_is_routed_as_before(tmp_path):
     board = routed_board(tmp_path)
-    make_card(board.store, "RE-1", owner="alpha")
+    make_card(board.store, "RE-1", assignee="alpha")
     board.note("RE-1", "progress", actor="beta")
     assert inbox_ids(board, "alpha") == [] and inbox_ids(board, "claude") == []
     board.note("RE-1", "which option?", kind="question", actor="beta")
@@ -313,7 +313,7 @@ def test_agent_writing_is_routed_as_before(tmp_path):
 
 def test_person_question_follows_the_same_rule(tmp_path):
     board = routed_board(tmp_path)
-    make_card(board.store, "RE-1", owner="alpha")
+    make_card(board.store, "RE-1", assignee="alpha")
     make_card(board.store, "RE-2")
     board.note("RE-1", "why?", kind="question", actor="user")
     board.note("RE-2", "why?", kind="question", actor="user")
@@ -322,7 +322,7 @@ def test_person_question_follows_the_same_rule(tmp_path):
 
 def test_needs_human_still_agrees_with_routing(tmp_path):
     board = routed_board(tmp_path)
-    make_card(board.store, "RE-1", owner="alpha")
+    make_card(board.store, "RE-1", assignee="alpha")
     board.note("RE-1", "which one?", kind="question", actor="alpha")
     board.note("RE-1", "and you, why?", kind="question", actor="user")
     card = board.show("RE-1")

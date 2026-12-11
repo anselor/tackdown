@@ -6,7 +6,7 @@ from tackdown.errors import BadRequest
 
 
 def test_queue_add_update_delete_and_board_unchanged(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     d1 = draft_add(board, c.id.lower(), "priority", "HIGH")
     d2 = draft_add(board, c.id, "note", "skip this")
     assert (d1["id"], d1["value"], d2["id"]) == ("d1", "high", "d2")
@@ -56,7 +56,7 @@ def test_queue_validates_on_add(board, args, needle):
 
 
 def test_submit_applies_everything_and_notifies_as_one_batch(board):
-    a = board.add("a", owner="alpha", actor="claude").card
+    a = board.add("a", assignee="alpha", actor="claude").card
     b = board.add("b", actor="claude").card
     board.edit(a.id, state="active", actor="alpha")
     board.note(a.id, "Which?", kind="question", actor="alpha")
@@ -78,8 +78,8 @@ def test_submit_applies_everything_and_notifies_as_one_batch(board):
 
 
 def test_submit_notifies_the_owner_in_any_state_unless_someone_else_is_addressed(board):
-    idle = board.add("idle", owner="alpha", actor="claude").card
-    busy = board.add("busy", owner="alpha", actor="claude").card
+    idle = board.add("idle", assignee="alpha", actor="claude").card
+    busy = board.add("busy", assignee="alpha", actor="claude").card
     board.edit(busy.id, state="active", actor="alpha")
     draft_add(board, idle.id, "priority", "high")
     draft_add(board, busy.id, "priority", "high")
@@ -92,7 +92,7 @@ def test_submit_notifies_the_owner_in_any_state_unless_someone_else_is_addressed
 
 
 def test_submit_is_all_or_nothing(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     board.note(c.id, "Which?", kind="question", actor="alpha")
     draft_add(board, c.id, "priority", "high")
     draft_add(board, c.id, "answer", "Compact", to="n1")

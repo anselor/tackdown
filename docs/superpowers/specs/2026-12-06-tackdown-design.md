@@ -30,7 +30,7 @@ Goals
   are small.
 - Fixed lists for card type, state, and priority.
 - Milestones and epics with progress percentages and colour-coded bars.
-- Multi-agent: every card has an owner; agents and the person can address each
+- Multi-agent: every card has an assignee; agents and the person can address each
   other with `@name`; each recipient has an inbox.
 - Limited user actions from the web page, queued and submitted as a batch.
 - Three ways in, one code path: Python API, command line, MCP tools. A short
@@ -133,7 +133,7 @@ name: "Demo"
 prefix: WM
 human: user
 agents: [claude, codex, alpha, beta]
-default_owner: claude
+default_agent: claude
 commit: off
 ---
 Free text headline shown at the top of the page: readiness, current focus,
@@ -144,11 +144,11 @@ blockers.
   another prefix (`--prefix UX`); ids are `PREFIX-N`, N counting up per
   prefix.
 - `human`: the name the person is addressed by (`@user`).
-- `agents`: the fixed list of agent names. Owners and `@mentions` must be the
+- `agents`: the fixed list of agent names. Assignees and `@mentions` must be the
   human or a listed agent.
-- `default_owner`: receives items for cards that have no owner.
+- `default_agent`: receives items for cards that have no assignee.
 
-Section 20 makes `agents` and `default_owner` optional, adds agents when they
+Section 20 makes `agents` and `default_agent` optional, adds agents when they
 first act, and defines the default agent.
 - `commit`: `off` (default) or `auto`. See section 10.
 
@@ -175,7 +175,7 @@ title: "Retry failed uploads"
 type: bug
 state: verify
 priority: high
-owner: alpha
+assignee: alpha
 milestone: M1
 parent: TD-3
 labels: [config, cli]
@@ -208,7 +208,7 @@ Fields
 | `type` | `epic`, `feature`, `bug`, `task` | yes |
 | `state` | `todo`, `active`, `blocked`, `verify`, `done` | yes |
 | `priority` | `low`, `normal`, `high`, `urgent` | yes, default `normal` |
-| `owner` | human or agent name | no |
+| `assignee` | human or agent name | no |
 | `milestone` | milestone id | no |
 | `parent` | id of a card of type `epic` | no; not allowed on an epic |
 | `labels` | list of short lowercase words | no |
@@ -221,7 +221,7 @@ Sections
 - `## Notes`: append-only. Each note is a `###` heading
   `n<seq> <UTC timestamp> <author> <kind> [<ref>]` followed by its text.
   Kinds: `note`, `question`, `answer` (ref = the question's note id),
-  `change` (written by the tool when a submitted batch or an owner change
+  `change` (written by the tool when a submitted batch or an assignee change
   alters a field).
 - In description and note text, a line that starts with `#` is stored with a
   leading backslash so it cannot be read as a section or note heading.
@@ -267,10 +267,10 @@ name and may run any operation from a terminal.
 | Operation | Purpose |
 |---|---|
 | `status` | Headline, counts by state, milestone percentages, and every unhandled item in the caller's inbox, grouped by batch. Without an identity the inbox part is omitted. |
-| `list` | One line per card, `ID type=T state=S priority=P [owner=O] [milestone=M] \| title`; `owner=` and `milestone=` are omitted when unset. Sorted by priority then id. Filters: state, type, owner, milestone, parent, label, `mine`. Paging: `offset` (default 0) and `count` (default 30); the last line gives the total and the offset for the next page. `done` cards are excluded unless asked for. |
-| `show ID` | Full card. The header is `ID \| title`, then `type=… state=… priority=… owner=… milestone=…`, then `parent=… labels=a,b updated=…`; an unset value prints `none`. Notes limited to the last 10 unless `all` is set. |
-| `add` | Create a card: title, type, optional body, milestone, parent, priority, owner, prefix. Returns the new id. |
-| `edit ID` | Change any of: state, title, priority, owner, milestone, parent, labels, next, body, with an optional `note` recorded alongside. Setting state to `active` sets the owner to the caller if the card is unowned. Setting state to `blocked` requires a note saying what it waits on. Changing the owner writes a `change` note and puts an item in the old and new owners' inboxes. An empty string for an argument means "not given". |
+| `list` | One line per card, `ID type=T state=S priority=P [assignee=A] [milestone=M] \| title`; `assignee=` and `milestone=` are omitted when unset. Sorted by priority then id. Filters: state, type, assignee, milestone, parent, label, `mine`. Paging: `offset` (default 0) and `count` (default 30); the last line gives the total and the offset for the next page. `done` cards are excluded unless asked for. |
+| `show ID` | Full card. The header is `ID \| title`, then `type=… state=… priority=… assignee=… milestone=…`, then `parent=… labels=a,b updated=…`; an unset value prints `none`. Notes limited to the last 10 unless `all` is set. |
+| `add` | Create a card: title, type, optional body, milestone, parent, priority, assignee, prefix. Returns the new id. |
+| `edit ID` | Change any of: state, title, priority, assignee, milestone, parent, labels, next, body, with an optional `note` recorded alongside. Setting state to `active` sets the assignee to the caller if the card is unassigned. Setting state to `blocked` requires a note saying what it waits on. Changing the assignee writes a `change` note and puts an item in the old and new assignees' inboxes. An empty string for an argument means "not given". |
 | `note ID TEXT` | Add a note. `kind` is `note` (default), `question`, or `answer`; an answer takes `to` = the question's note id. |
 | `ack` | Mark inbox items handled: item ids, or `all`. |
 
@@ -291,7 +291,7 @@ Rules for all operations
   nearest matching ids. Exit code 2 for a bad request, 1 for a board problem.
 - Every write takes the board lock, validates, writes through a temporary
   file and `os.replace`, and updates `updated`.
-- A write that would leave a dangling reference (unknown owner, milestone,
+- A write that would leave a dangling reference (unknown assignee, milestone,
   parent) is refused.
 - MCP tool arguments are flat strings and fixed-choice strings only. Lists are
   passed as comma-separated strings. Each tool description is at most two
@@ -324,8 +324,8 @@ An item is created for a recipient when
 - a note or question mentions them,
 - a question with no mention is asked (goes to the human),
 - a question they asked is answered,
-- a submitted batch changes a card they own (or an unowned card, for the
-  default owner),
+- a submitted batch changes a card assigned to them (or an unassigned card, for the
+  default agent),
 - a card is handed to them or taken from them.
 
 Answering a question removes the matching item from the answerer's inbox.
@@ -382,11 +382,11 @@ reload of data.
 Views
 
 - Board. Columns `todo`, `active`, `blocked`, `verify`, `done`. Filters for
-  milestone, type, owner, label, and text. A progress bar for the selected
+  milestone, type, assignee, label, and text. A progress bar for the selected
   milestone. The Done column shows the 10 most recently updated cards with a
   link to the rest, and has a toggle that collapses it to a thin strip so the
   other columns widen. The toggle state is remembered in the browser.
-- Card, three levels. Small: id, type dot, title, priority, owner, needs-you
+- Card, three levels. Small: id, type dot, title, priority, assignee, needs-you
   and pending marks. Expanded in place: summary paragraph and `Next`. Overlay:
   full description, notes, open questions, and the three user actions.
 - Roadmap. Milestones in order, each with a segmented bar coloured by state
@@ -405,7 +405,7 @@ escaped.
 
 ```
  tackdown · demo                   [Board] [Roadmap] [Inbox 2]   Pending (3) [Submit]
- Milestone: M1 v   Type: all v   Owner: all v        M1 ########===--- 62%
+ Milestone: M1 v   Type: all v   Assignee: all v       M1 ########===--- 62%
  --------------------------------------------------------------------------------
  TODO (10)        ACTIVE (13)       BLOCKED (2)      VERIFY (28)      DONE (208) [<]
  +-------------+  +-------------+   +-------------+  +-------------+  +----------+
@@ -504,12 +504,12 @@ A note, an edit or a submitted action creates an inbox item for:
 
 1. every valid `@mention` in its text;
 2. the author of the question, when the note is an answer;
-3. the new owner, when an edit changes the owner, and the previous owner when the card was `active`;
-4. the card's owner, only when the card is `active` before or after the write.
+3. the new assignee, when an edit changes the assignee, and the previous assignee when the card was `active`;
+4. the card's assignee, only when the card is `active` before or after the write.
 
-Every item points at a note. An edit that changes the state, made by someone other than the card's owner, writes a `change` note so that rule 4 can apply. Mentions notify only in notes, not in a card's description or next step.
+Every item points at a note. An edit that changes the state, made by someone other than the card's assignee, writes a `change` note so that rule 4 can apply. Mentions notify only in notes, not in a card's description or next step.
 
-The author never receives an item. A question that reaches nobody by rules 1 to 4 goes to the person; if the person wrote it, to the card's owner, else to `default_owner`. Any other note or change that reaches nobody creates no item; it is on the card. (Replaced by 20.5 for everything the person writes.)
+The author never receives an item. A question that reaches nobody by rules 1 to 4 goes to the person; if the person wrote it, to the card's assignee, else to `default_agent`. Any other note or change that reaches nobody creates no item; it is on the card. (Replaced by 20.5 for everything the person writes.)
 
 "Needs you" on the page is unchanged: an open question addressed to the person by mention or by the fallback.
 
@@ -528,7 +528,7 @@ An inbox item reports that a card changed. It is not an instruction. The agent r
 
 ### 15.4 Saved views
 
-- A view is a name and a set of board filters: milestone, type, owner, label, text, epic, grouping.
+- A view is a name and a set of board filters: milestone, type, assignee, label, text, epic, grouping.
 - Views are stored in `views.json` in the board directory: a JSON list of `{"name": ..., "filters": {...}}`. At most 50 views; a name is 1 to 40 characters and unique. The file is written atomically under the board lock, included in auto-commit, and validated by `check`.
 - `/api/board` returns `views`. `PUT /api/views` replaces the list.
 - The board shows the views as a row of chips. One click applies a view; clicking another switches; clicking the active one clears the filters. "Save view" stores the current filters under a name; a saved chip can be renamed or deleted. One chip per card type drawn on the board (feature, bug, task) is built in and not stored.
@@ -697,11 +697,11 @@ Decided with the owner. Where this section differs from earlier sections (6.2, 8
 
 ### 20.1 `tackdown init` without arguments
 
-- Every option is optional: `--name`, `--prefix`, `--agents`, `--default-owner`, `--human`.
+- Every option is optional: `--name`, `--prefix`, `--agents`, `--default-agent`, `--human`.
 - `name` default: the name of the directory that holds the board directory.
 - `prefix` default, derived from `name`: the name is split into words at every character that is not a letter or digit. Two or more words: the first character of each of the first four words. One word: its first two characters. Upper-cased. When the result does not start with an ASCII letter, is shorter than two characters or is not a valid prefix (uppercase ASCII letters and digits): `TD`. When the directory that holds the board directory has no name (a filesystem root), `name` defaults to the board directory's own name; an empty `name` is refused. Examples: `my-project` -> `MP`, `tackdown` -> `TA`, `table formatter v2` -> `TFV`, `2048` -> `TD`, `Über` -> `TD`.
-- `agents` default: empty list. `default_owner` default: absent. `human` default: `user`.
-- `board.md`: `agents` may be an empty list and is always written (`agents: []` when empty); `default_owner` is optional and omitted when not given. Files with both keys stay valid and are written back unchanged.
+- `agents` default: empty list. `default_agent` default: absent. `human` default: `user`.
+- `board.md`: `agents` may be an empty list and is always written (`agents: []` when empty); `default_agent` is optional and omitted when not given. Files with both keys stay valid and are written back unchanged.
 - The `Next:` line of `init` names the default agent (20.4) when there is one, else `NAME`: `Next: tackdown --as NAME add "First task"`.
 
 ### 20.2 Agents register themselves
@@ -712,9 +712,9 @@ Decided with the owner. Where this section differs from earlier sections (6.2, 8
 - The board lock checks its deadline and sleeps between attempts whatever the error; when the lock file cannot be created and none exists, it fails after three attempts with one line, `cannot create the board lock: <reason>`.
 - An invalid name is refused with one line naming the rule: `invalid name 'Bad Name': use 1 to 40 characters from a-z 0-9 . _ -, starting with a letter or digit`.
 - With `commit: auto`, the `board.md` change is committed on its own (only `board.md`), right after it is written and before the operation's own write, with the message `tackdown: agent <name> joined`. A failed commit adds a warning to the result of a write or `ack`; `status` and `list` drop it, and the next committed write includes `board.md`.
-- Unchanged: `owner=<name>` and filters still require a known name (the person or an agent in `agents`) and list the known names on error; `@name` in a note is a mention only for a known name, with the existing near-miss warning. Acting is the only way a name is added, besides editing `board.md`.
+- Unchanged: `assignee=<name>` and filters still require a known name (the person or an agent in `agents`) and list the known names on error; `@name` in a note is a mention only for a known name, with the existing near-miss warning. Acting is the only way a name is added, besides editing `board.md`.
 - Mentions accept the wider names: a `.` inside the word is part of it when a letter, digit, `_` or `-` follows (`@gpt-5.1`), and the word may start with a digit. `@name` followed by `.` or `/` and a letter or digit is still not a mention of `name`.
-- `tackdown check` warns about an agent in `agents` that owns no card, has written no note and has no inbox file or an empty one: `agent <name> owns no card, has written no note and has no inbox items` (level `warning`, path `board.md`). The `default_owner`, when set, is not exempt.
+- `tackdown check` warns about an agent in `agents` that has no assigned card, has written no note and has no inbox file or an empty one: `agent <name> has no assigned card, has written no note and has no inbox items` (level `warning`, path `board.md`). The `default_agent`, when set, is not exempt.
 - The operation result does not announce the registration.
 
 ### 20.3 `tackdown mcp` without `--as`
@@ -728,14 +728,14 @@ Decided with the owner. Where this section differs from earlier sections (6.2, 8
 
 ### 20.4 Default agent
 
-- The default agent is `default_owner` when set, else the first entry of `agents`, else none.
-- `default_owner`, when set, must be in `agents`.
+- The default agent is `default_agent` when set, else the first entry of `agents`, else none.
+- `default_agent`, when set, must be in `agents`.
 
 ### 20.5 What the person writes always reaches an agent
 
 Replaces the last sentence of the routing rules in 15.1 for what the person writes.
 
-- For a note of any kind or a `change` note written by the person (from the page's submitted batch, or from the command line or API with the person's identity): after rules 1 to 4 of 15.1, when no recipient was found, the item goes to the card's owner, in any state; when the card has no owner or the person owns it, to the default agent (20.4); when there is none, to nobody.
+- For a note of any kind or a `change` note written by the person (from the page's submitted batch, or from the command line or API with the person's identity): after rules 1 to 4 of 15.1, when no recipient was found, the item goes to the card's assignee, in any state; when the card has no assignee or it is assigned to the person, to the default agent (20.4); when there is none, to nobody.
 - For a question written by an agent that reaches nobody by rules 1 to 4: to the person.
 - Any other note written by an agent that reaches nobody creates no item.
 - The author never receives an item.
@@ -766,3 +766,48 @@ Replaces the last sentence of the routing rules in 15.1 for what the person writ
 - When `status` is given an identity, its text begins with one line, `You are <name>.`, where `<name>` is the stored name (the person's name for the person, a new agent's lower-cased name). The existing lines follow unchanged. Without an identity the line is absent.
 - `status --json` has a top-level key `you`: the stored name, or `null` without an identity. `Status.you` in the Python API holds the same value.
 - The MCP `tackdown_status` result carries the line. The `tackdown://inbox` resource text, the `Inbox:` line, `watch` output and the channel content do not change.
+
+## 21. Addendum 2026-12-11: assignee
+
+Decided with the owner. The card field `owner` is renamed `assignee`, so that it is not confused with the person who owns the board. Where this section differs from earlier sections, this section applies; the earlier sections already use the new names.
+
+### 21.1 Card files
+
+- The front matter key is `assignee`, written in the place `owner` had in the key order.
+- A card file with `owner` and no `assignee` is read with `owner` as `assignee`. The next write of that card writes `assignee` and drops `owner`. There is no migration command, and `tackdown check` does not report a lone `owner`.
+- A card file with both keys: `assignee` is used, and `tackdown check` gives the warning `both assignee and owner are set: assignee is used, owner is dropped on the next write` on the card's path. The next write drops `owner`.
+
+### 21.2 board.md
+
+- `default_owner` is renamed `default_agent`; it names the default agent of 20.4.
+- `default_owner` is still read as `default_agent`, and the next write of `board.md` writes `default_agent`. With both keys, `default_agent` is used and `tackdown check` warns on `board.md`: `both default_agent and default_owner are set: default_agent is used, default_owner is dropped on the next write`.
+- `tackdown init` takes `--default-agent`. In the Python API, `BoardConfig.default_agent` is the value in `board.md` and `BoardConfig.effective_default_agent` is the default agent of 20.4 (`default_agent`, else the first agent, else none). `init_board` takes `default_agent=`.
+
+### 21.3 Operations
+
+- `assignee` replaces `owner` in the CLI options, the MCP tool parameters, the Python API keyword arguments and fields (`Board.list(assignee=...)`, `Board.add(assignee=...)`, `Board.edit(assignee=...)`, `Card.assignee`), the `--json` keys, the HTTP API and the page's JSON. `mine` is unchanged.
+- The CLI accepts `--owner` as an alias of `--assignee` on `list`, `add` and `edit`. It is not shown in the help. No other interface keeps an alias: the MCP tools have `assignee` only, and the Python API has no `owner=` keyword.
+- `Card.owner` is a deprecated read-only property that returns `assignee` and gives a `DeprecationWarning`.
+- Parameter descriptions: `list` and `add` `assignee`: `Agent or person the card is assigned to.`; `edit` `assignee`: `Agent or person to assign the card to, or none to clear.`; `list` `mine`: `yes shows only cards assigned to you.`
+
+### 21.4 Text output
+
+- Card rows and the second line of `show` print `assignee=<name>`, or `assignee=none` where `owner=none` was printed.
+- When an `edit` makes the caller the assignee (moving an unassigned card to `active` without `assignee`), the result's second line is `<card id> is now assigned to you (<name>).`
+- The `change` note for an assignee change is `assignee <old> -> <new>`. Notes already in files that say `owner <old> -> <new>` are kept and shown as written.
+- Error texts name `assignee`: `invalid assignee ...`, `mine and assignee conflict: use one or the other`, and in `check`: `assignee '<name>' is not a known name: ...`. The idle agent warning of 20.2 is `agent <name> has no assigned card, has written no note and has no inbox items`.
+
+### 21.5 Saved views and the page
+
+- In `views.json`, a filter key `owner` is read as `assignee`; the views are written with `assignee` the next time they are saved. With both keys, `assignee` is used.
+- The page labels the filter and the card overlay field "Assignee"; the filter option for cards without one is "Unassigned", and a card without one shows "unassigned". The board URL parameter is `assignee`; an `owner` parameter in an existing URL is read as `assignee` and removed when the filter changes.
+
+### 21.6 Guide
+
+- The two sentences about taking a card are: `If the card has no assignee, state=active assigns it to you. Set assignee only to take a card assigned to someone else, and only if asked.`
+- The operation lines list `assignee` where they listed `owner`. The sentence about the person who owns the board is unchanged. `SKILL.md` has the same text.
+
+### 21.7 Routing and wording
+
+- Inbox routing (15.1, 20.5) is unchanged; "card owner" in its rules reads "card assignee".
+- Words that mean the person who owns the board are not renamed.

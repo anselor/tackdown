@@ -24,7 +24,7 @@ from tackdown.store import init_board
 def _board(parent: Path, name: str | None = None) -> Path:
     root = parent / "tackdown"
     init_board(root, name=name or parent.name.capitalize(), prefix="TD", agents=["claude", "alpha"],
-               default_owner="claude")
+               default_agent="claude")
     return root
 
 

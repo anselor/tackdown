@@ -58,7 +58,7 @@ Keys, in write order:
 | `prefix` | Default card id prefix: uppercase letters and digits, starting with a letter. | yes |
 | `human` | Name of the person, addressed as `@name`. | yes |
 | `agents` | List of agent names. An agent that acts under a name not in the list is appended to it. | no (empty list) |
-| `default_owner` | The default agent: receives what the person writes on a card without an owner, when nobody else is addressed (section 7). Must be in `agents`. | no; default: the first entry of `agents` |
+| `default_agent` | The default agent: receives what the person writes on a card without an assignee, when nobody else is addressed (section 7). Must be in `agents`. | no; default: the first entry of `agents` |
 | `commit` | `off` or `auto`. | no, default `off` |
 | `project` | Name of the project on the shared page server: 1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit. | no; default: the name of the directory that holds the board directory |
 | `serve` | `off` or `auto`. With `auto`, or when the key is absent, `tackdown mcp` starts the page server as `--serve` does. With `off` it does not. | no, default `auto` |
@@ -66,7 +66,7 @@ Keys, in write order:
 
 Names are 1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit, and unique across `human` and `agents`. `none` is not a valid name, milestone id or label, because `edit` reads it as "clear"; `all` is not a valid name, because `ack` reads it as every item.
 
-The default agent is `default_owner` when set, else the first entry of `agents`, else none. `tackdown init` writes `agents` always and `default_owner` only when it is given; a `board.md` that has both keys is written back unchanged. `tackdown check` warns about an agent that owns no card, has written no note and has no inbox items.
+The default agent is `default_agent` when set, else the first entry of `agents`, else none. `tackdown init` writes `agents` always and `default_agent` only when it is given; a `board.md` that has both keys is written back unchanged. Older files have `default_owner` in place of `default_agent`; it is read as `default_agent` and written as `default_agent` on the next write of `board.md`. When both are present, `default_agent` is used and `tackdown check` warns. `tackdown check` warns about an agent that has no assigned card, has written no note and has no inbox items.
 
 `tackdown init` does not write `project`, `serve` or `channel`, and a write never adds them: a `board.md` without them stays byte-for-byte the same. An invalid value is a `board.md` error, for example `board.md: invalid serve 'on': use off, auto`; every command that reads the board, `tackdown check` included, reports it. On `tackdown mcp`, `--serve`/`--no-serve` and `--channel`/`--no-channel` override `serve` and `channel` for that launch. A registered project whose name is `<project>-<n>` because the name was taken keeps that name; it is not renamed when `<project>` becomes free. Versions of tackdown without these keys read a `board.md` that has them without error and ignore them, and when they write `board.md` they keep them but write them in alphabetical order (`channel`, `project`, `serve`) after `commit`, mixed with any other unknown keys.
 
@@ -80,7 +80,7 @@ name: "Demo"
 prefix: TD
 human: user
 agents: [claude, alpha, beta]
-default_owner: claude
+default_agent: claude
 commit: off
 ---
 Readiness: M1 in progress. Blockers: none.
@@ -131,7 +131,7 @@ Command line, config file and installer.
 | `type` | `epic`, `feature`, `bug`, `task`. | yes |
 | `state` | `todo`, `active`, `blocked`, `verify`, `done`. | yes |
 | `priority` | `low`, `normal`, `high`, `urgent`. | no, default `normal` |
-| `owner` | The human or an agent name. | no |
+| `assignee` | The human or an agent name. | no |
 | `milestone` | Id of an existing milestone. | no |
 | `parent` | Id of a card of type `epic`. Not allowed on an epic. | no |
 | `labels` | List of short lowercase words. | no |
@@ -139,7 +139,9 @@ Command line, config file and installer.
 | `created` | UTC timestamp. | written by the tool |
 | `updated` | UTC timestamp, set on every write. | written by the tool |
 
-Key write order: `id`, `title`, `type`, `state`, `priority`, `owner`, `milestone`, `parent`, `labels`, `links`, `created`, `updated`, then unknown keys.
+Key write order: `id`, `title`, `type`, `state`, `priority`, `assignee`, `milestone`, `parent`, `labels`, `links`, `created`, `updated`, then unknown keys.
+
+Older card files have `owner` in place of `assignee`. `owner` is read as `assignee`, and the next write of the card writes `assignee` and drops `owner`. When a file has both keys, `assignee` is used and `tackdown check` warns; a lone `owner` is not reported.
 
 ### 5.1 Sections
 
@@ -167,7 +169,7 @@ Each note starts with a line:
 
 The note text follows until the next note heading. Any line in the notes that starts with `###` must be a valid note heading. Non-blank text between `## Notes` and the first heading is an error.
 
-`change` notes are written by the tool: for a priority change in a submitted batch (`priority normal -> high`), for an owner change by `edit` (`owner alpha -> beta`), and for a state change by `edit` made by someone other than the card's owner on a card that has an owner (`state active -> verify`). The owner changing their own card's state, or a state change on an unowned card, writes no note.
+`change` notes are written by the tool: for a priority change in a submitted batch (`priority normal -> high`), for an assignee change by `edit` (`assignee alpha -> beta`), and for a state change by `edit` made by someone other than the card's assignee on a card that has an assignee (`state active -> verify`). The assignee changing the state of a card assigned to them, or a state change on an unassigned card, writes no note.
 
 ### 5.3 Text escaping
 
@@ -184,7 +186,7 @@ title: "Validate the config file on load"
 type: bug
 state: verify
 priority: high
-owner: alpha
+assignee: alpha
 milestone: M1
 parent: TD-3
 labels: [config, cli]
@@ -248,7 +250,7 @@ Example: inbox/alpha.md
 - TD-17#n3 2026-12-06T15:10:00Z user batch change: priority normal -> high
 ```
 
-A note, an edit or a submitted action creates an item for each of its addressees (see Addressees in section 7). An edit that writes no note (for example the owner moving their own card without `note`) creates no item. Answering a question removes the matching item from the answerer's inbox.
+A note, an edit or a submitted action creates an item for each of its addressees (see Addressees in section 7). An edit that writes no note (for example the assignee moving a card assigned to them without `note`) creates no item. Answering a question removes the matching item from the answerer's inbox.
 
 ## 6a. views.json
 
@@ -257,7 +259,7 @@ A note, an edit or a submitted action creates an item for each of its addressees
 The file is a JSON list of at most 50 objects, each with exactly two keys:
 
 - `name`: a string of 1 to 40 characters after runs of spaces are collapsed to one space and leading and trailing space removed. Control characters (line breaks and tabs included), U+2028 and U+2029 are refused. Names are unique, compared exactly.
-- `filters`: an object whose keys are any of `milestone`, `type`, `owner`, `label`, `text`, `epic`, `group`. Every value is a string of at most 200 characters without control characters, U+2028 or U+2029. `type` is a card type or `""`; `group` is `none`, `epic`, `milestone` or `""`. The other values are not checked against the board, so a view that names a deleted milestone stays valid. Any other key is an error.
+- `filters`: an object whose keys are any of `milestone`, `type`, `assignee`, `label`, `text`, `epic`, `group`. An `owner` key (the former name of `assignee`) is read as `assignee`, and the views are written with `assignee` the next time they are saved; with both keys, `assignee` is used. Every value is a string of at most 200 characters without control characters, U+2028 or U+2029. `type` is a card type or `""`; `group` is `none`, `epic`, `milestone` or `""`. The other values are not checked against the board, so a view that names a deleted milestone stays valid. Any other key is an error.
 
 `tackdown check` reports invalid JSON or an invalid entry as an error on `views.json`.
 
@@ -266,7 +268,7 @@ Example:
 ```
 [
   {"name": "Release 5 bugs", "filters": {"milestone": "M5", "type": "bug", "group": "epic"}},
-  {"name": "Exporter work", "filters": {"epic": "TD-1", "owner": "alpha", "text": "csv"}}
+  {"name": "Exporter work", "filters": {"epic": "TD-1", "assignee": "alpha", "text": "csv"}}
 ]
 ```
 
@@ -279,11 +281,11 @@ These are computed on read and never stored.
 - Addressees of a note: the names that get an inbox item for it. They are, in this order and without repeats:
   1. every mention in its text;
   2. the author of the question, when the note is an answer;
-  3. for every note written by an `edit` that changes the owner: the new owner, and the previous owner when the card was `active` before the edit;
-  4. the card's owner after the write, when the card is `active` before or after the write. A `note`, an answer or a submitted action does not change the state, so this is the card's current state.
+  3. for every note written by an `edit` that changes the assignee: the new assignee, and the previous assignee when the card was `active` before the edit;
+  4. the card's assignee after the write, when the card is `active` before or after the write. A `note`, an answer or a submitted action does not change the state, so this is the card's current state.
 
-  Every item points at a note. An `edit` writes notes only for an owner change, for a state change by someone other than the card's owner (see 5.2), and for its `note` argument; an edit that writes no note creates no item. Mentions notify only in notes: an `@name` in a card's description or `Next` notifies nobody and gives no near-miss warning. The note's author is never an addressee. A note of any kind, or a `change` note, written by the human (on the page or with the human's identity) that has no addressee by rules 1 to 4 is addressed to the card's owner in any state, or to the default agent (section 3) when the card has no owner or the human owns it; with no default agent it has no addressee. A question an agent wrote with no addressee by rules 1 to 4 is addressed to the human. Any other note with no addressee creates no item; it is on the card.
-- Needs you: a card with an open question whose addressees include the human, computed with the card's current state and owner, not those at the time of the question. So it can differ from where the question's inbox item went, in both directions: a question sent to the human because the card was not active stops making the card need the human once the card is `active` with an owner other than the asker (the human's item stays); a question sent to the owner of an `active` card makes the card need the human once the card leaves `active` (the human has no item for it). A question the human wrote never makes a card need the human.
+  Every item points at a note. An `edit` writes notes only for an assignee change, for a state change by someone other than the card's assignee (see 5.2), and for its `note` argument; an edit that writes no note creates no item. Mentions notify only in notes: an `@name` in a card's description or `Next` notifies nobody and gives no near-miss warning. The note's author is never an addressee. A note of any kind, or a `change` note, written by the human (on the page or with the human's identity) that has no addressee by rules 1 to 4 is addressed to the card's assignee in any state, or to the default agent (section 3) when the card has no assignee or it is assigned to the human; with no default agent it has no addressee. A question an agent wrote with no addressee by rules 1 to 4 is addressed to the human. Any other note with no addressee creates no item; it is on the card.
+- Needs you: a card with an open question whose addressees include the human, computed with the card's current state and assignee, not those at the time of the question. So it can differ from where the question's inbox item went, in both directions: a question sent to the human because the card was not active stops making the card need the human once the card is `active` with an assignee other than the asker (the human's item stays); a question sent to the assignee of an `active` card makes the card need the human once the card leaves `active` (the human has no item for it). A question the human wrote never makes a card need the human.
 - Milestone progress: the non-epic cards whose own `milestone` is the milestone, counted by state. Percentage = done / total, rounded to a whole number; 0 when there are no cards.
 - Epic progress: the same count over the epic's children. A child may belong to a different milestone than its epic. An epic is listed under its own milestone.
 - Epics are left out of board columns, `status` counts, progress totals and `list`, unless `type=epic` is asked for. An epic's `state` is set by hand. `tackdown check` warns when an epic is `done` and has children that are not.

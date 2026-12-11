@@ -20,7 +20,7 @@ def test_ops_table_shape():
 
 
 def test_run_op_tolerates_small_model_habits(board):
-    data, text = run_op(board, "add", {"title": "Fix it", "type": "BUG", "milestone": "", "owner": "", "body": ""}, "alpha")
+    data, text = run_op(board, "add", {"title": "Fix it", "type": "BUG", "milestone": "", "assignee": "", "body": ""}, "alpha")
     assert data["card"]["id"] == "TD-1" and data["card"]["type"] == "bug" and text.startswith("Created TD-1")
     data, _ = run_op(board, "edit", {"id": "td-1", "state": "Active", "labels": "ui, fast", "title": ""}, "alpha")
     assert (data["card"]["state"], data["card"]["labels"], data["card"]["title"]) == ("active", ["ui", "fast"], "Fix it")
@@ -31,7 +31,7 @@ def test_run_op_tolerates_small_model_habits(board):
 @pytest.mark.parametrize("name,args,actor,needle", [
     ("frobnicate", {}, "alpha", "status, list, show, add, edit, note, ack"),
     ("add", {"title": "x"}, None, "--as"), ("show", {}, None, "id"),
-    ("list", {"count": "many"}, None, "count"), ("list", {"colour": "red"}, None, "state, type, owner"),
+    ("list", {"count": "many"}, None, "count"), ("list", {"colour": "red"}, None, "state, type, assignee"),
     ("list", {"mine": "maybe"}, "alpha", "yes, no")])
 def test_run_op_errors_are_one_line_with_accepted_values(board, name, args, actor, needle):
     with pytest.raises(BadRequest) as e:
@@ -42,10 +42,10 @@ def test_run_op_errors_are_one_line_with_accepted_values(board, name, args, acto
 def test_list_text_format(board, store):
     store.write_milestone(Milestone("M5", "M5", "active", 20))
     for i in range(31):
-        board.add(f"Card {i}", milestone="M5", owner="alpha", priority="high", actor="claude")
+        board.add(f"Card {i}", milestone="M5", assignee="alpha", priority="high", actor="claude")
     _, text = run_op(board, "list", {}, None)
     lines = text.splitlines()
-    assert lines[0] == "TD-1 type=task state=todo priority=high owner=alpha milestone=M5 | Card 0"
+    assert lines[0] == "TD-1 type=task state=todo priority=high assignee=alpha milestone=M5 | Card 0"
     assert lines[-1] == "30 of 31 shown. Next page: offset=30"
     _, text = run_op(board, "list", {"offset": "30"}, None)
     assert text.splitlines()[-1] == "1 of 31 shown (offset 30). No more."
@@ -64,19 +64,19 @@ def test_show_names_every_field_and_prints_none(board):
     _, text = run_op(board, "show", {"id": c.id}, None)
     lines = text.splitlines()
     assert lines[0] == "TD-1 | Fix date parsing"
-    assert lines[1] == "type=bug state=todo priority=normal owner=none milestone=none"
+    assert lines[1] == "type=bug state=todo priority=normal assignee=none milestone=none"
     assert lines[2] == f"parent=none labels=none updated={board.show(c.id).updated}"
 
 
 def test_show_prints_all_fields_and_several_labels(board, store):
     store.write_milestone(Milestone("M1", "M1", "active", 20))
     epic = board.add("Epic", type="epic", actor="claude").card
-    c = board.add("Child", milestone="M1", parent=epic.id, owner="alpha", actor="claude").card
+    c = board.add("Child", milestone="M1", parent=epic.id, assignee="alpha", actor="claude").card
     board.edit(c.id, labels=["a", "b"], actor="claude")
     _, text = run_op(board, "show", {"id": c.id}, None)
     lines = text.splitlines()
     assert lines[0] == "TD-2 | Child"
-    assert lines[1] == "type=task state=todo priority=normal owner=alpha milestone=M1"
+    assert lines[1] == "type=task state=todo priority=normal assignee=alpha milestone=M1"
     assert lines[2].startswith("parent=TD-1 labels=a,b updated=")
 
 
@@ -88,7 +88,7 @@ def test_list_text_when_everything_fits(board):
 
 
 def test_status_text_shows_inbox_grouped_by_batch(board):
-    a = board.add("a", owner="alpha", actor="claude").card
+    a = board.add("a", assignee="alpha", actor="claude").card
     board.edit(a.id, state="active", actor="alpha")
     board.note(a.id, "Which?", kind="question", actor="alpha")
     draft_add(board, a.id, "priority", "high")
@@ -145,9 +145,9 @@ def test_warnings_are_appended_to_text(board):
 
 
 def test_edit_clear_values_and_ack(board):
-    c = board.add("x", owner="alpha", actor="claude").card
-    data, text = run_op(board, "edit", {"id": c.id, "owner": "none", "labels": "none"}, "claude")
-    assert data["card"]["owner"] is None and data["card"]["labels"] == [] and text.startswith("Updated TD-1")
+    c = board.add("x", assignee="alpha", actor="claude").card
+    data, text = run_op(board, "edit", {"id": c.id, "assignee": "none", "labels": "none"}, "claude")
+    assert data["card"]["assignee"] is None and data["card"]["labels"] == [] and text.startswith("Updated TD-1")
     board.note(c.id, "@alpha hi", actor="claude")
     data, text = run_op(board, "ack", {"items": "td-1#n2, TD-9#n1"}, "alpha")
     assert data == {"removed": ["TD-1#n2"], "missing": ["TD-9#n1"]}
@@ -170,7 +170,7 @@ def test_list_arguments_accept_json_arrays(board):
 def test_every_operation_returns_json_serialisable_data(board, store):
     store.write_milestone(Milestone("M5", "M5", "active", 20))
     epic = board.add("Epic", "epic", milestone="M5", actor="claude").card
-    c = board.add("Work", parent=epic.id, milestone="M5", owner="alpha", actor="claude").card
+    c = board.add("Work", parent=epic.id, milestone="M5", assignee="alpha", actor="claude").card
     board.note(c.id, "@alpha hi", actor="claude")
     calls = [("status", {}), ("list", {}), ("show", {"id": c.id}),
              ("add", {"title": "y"}), ("edit", {"id": c.id, "state": "active"}),
@@ -193,8 +193,8 @@ def test_show_keeps_open_questions_when_notes_are_truncated(board):
 
 
 def test_blank_values_are_dropped_and_strings_stripped(board):
-    data, _ = run_op(board, "add", {"title": "  Spaced  ", "owner": "   ", "body": "\n"}, "claude")
-    assert data["card"]["title"] == "Spaced" and data["card"]["owner"] is None
+    data, _ = run_op(board, "add", {"title": "  Spaced  ", "assignee": "   ", "body": "\n"}, "claude")
+    assert data["card"]["title"] == "Spaced" and data["card"]["assignee"] is None
 
 
 def test_blank_actor_counts_as_no_identity(board):
@@ -222,18 +222,18 @@ def _owner_line(text):
 def test_edit_says_when_caller_became_owner(board):
     c = board.add("x", actor="claude").card
     _, text = run_op(board, "edit", {"id": c.id, "state": "active"}, "alpha")
-    assert text.splitlines()[:2] == ["Updated TD-1", "You (alpha) are now the owner of TD-1."]
+    assert text.splitlines()[:2] == ["Updated TD-1", "TD-1 is now assigned to you (alpha)."]
 
 
 def test_edit_owner_line_absent_otherwise(board):
     c = board.add("x", actor="claude").card
-    _, text = run_op(board, "edit", {"id": c.id, "state": "active", "owner": "alpha"}, "alpha")
+    _, text = run_op(board, "edit", {"id": c.id, "state": "active", "assignee": "alpha"}, "alpha")
     assert not _owner_line(text)
     _, text = run_op(board, "edit", {"id": c.id, "state": "verify"}, "alpha")
     assert not _owner_line(text)
-    d = board.add("y", owner="beta", actor="claude").card
+    d = board.add("y", assignee="beta", actor="claude").card
     _, text = run_op(board, "edit", {"id": d.id, "state": "active"}, "alpha")
-    assert not _owner_line(text) and board.show(d.id).owner == "beta"
+    assert not _owner_line(text) and board.show(d.id).assignee == "beta"
     e = board.add("z", actor="claude").card
     _, text = run_op(board, "edit", {"id": e.id, "priority": "high"}, "alpha")
     assert not _owner_line(text)

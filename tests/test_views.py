@@ -22,7 +22,7 @@ def test_no_file_means_no_views(board):
 def test_save_and_read_back(board):
     saved = views.save_views(board, [
         _view("Release 5 bugs", milestone="M5", type="bug", group="epic"),
-        _view("Mine", owner="alpha", label="ui", text="export", epic="TD-1", group="none"),
+        _view("Mine", assignee="alpha", label="ui", text="export", epic="TD-1", group="none"),
         _view("Empty filters", **{}),
     ])
     assert saved.views == views.read_views(board)
@@ -41,7 +41,7 @@ def test_names_have_spaces_collapsed(board):
 def test_control_characters_and_line_separators_are_refused(board, bad):
     with pytest.raises(BadRequest, match="view 1: name must be one line without control characters"):
         views.save_views(board, [{"name": f"a{bad}b", "filters": {}}])
-    for key in ("text", "owner", "milestone"):
+    for key in ("text", "assignee", "milestone"):
         with pytest.raises(BadRequest, match=f"view 1: filter {key} must be one line without control characters"):
             views.save_views(board, [{"name": "x", "filters": {key: f"a{bad}b"}}])
     assert views.read_views(board) == []
@@ -66,11 +66,11 @@ def test_empty_list_clears(board):
     ([_view("Same"), _view("Same")], "view 2: name 'Same' is used by view 1"),
     ([{"name": "x", "filters": []}], "filters must be an object"),
     ([{"name": "x", "filters": {"state": "todo"}}],
-     "unknown filter 'state': use milestone, type, owner, label, text, epic, group"),
-    ([{"name": "x", "filters": {"owner": 3}}], "filter owner must be a string"),
-    ([{"name": "x", "filters": {"owner": None}}], "filter owner must be a string"),
+     "unknown filter 'state': use milestone, type, assignee, label, text, epic, group"),
+    ([{"name": "x", "filters": {"assignee": 3}}], "filter assignee must be a string"),
+    ([{"name": "x", "filters": {"assignee": None}}], "filter assignee must be a string"),
     ([{"name": "x", "filters": {"type": "story"}}], "use epic, feature, bug, task or an empty string"),
-    ([{"name": "x", "filters": {"group": "owner"}}], "use none, epic, milestone or an empty string"),
+    ([{"name": "x", "filters": {"group": "assignee"}}], "use none, epic, milestone or an empty string"),
     ([{"name": "x", "filters": {"text": "a\nb"}}], "filter text must be one line without control characters"),
     ([{"name": "x", "filters": {"text": "a" * 201}}], "at most 200 characters"),
 ])
@@ -102,7 +102,7 @@ def test_damaged_file_is_a_board_error_and_a_check_error(board):
     assert [(p.level, p.path) for p in board_problems(board)] == [("error", "views.json")]
     path.write_text(json.dumps([{"name": "x", "filters": {"colour": "red"}}]))
     found = [(p.level, p.path, p.message) for p in board_problems(board)]
-    assert found == [("error", "views.json", "view 1: unknown filter 'colour': use milestone, type, owner, "
+    assert found == [("error", "views.json", "view 1: unknown filter 'colour': use milestone, type, assignee, "
                                              "label, text, epic, group")]
     path.write_text(json.dumps([_view()]))
     assert board_problems(board) == []

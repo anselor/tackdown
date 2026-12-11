@@ -19,8 +19,8 @@ def one_line(text: str) -> str:
 
 def _fields(card: Card, full: bool) -> str:
     parts = [f"type={card.type}", f"state={card.state}", f"priority={card.priority}"]
-    if full or card.owner:
-        parts.append(f"owner={card.owner or 'none'}")
+    if full or card.assignee:
+        parts.append(f"assignee={card.assignee or 'none'}")
     if full or card.milestone:
         parts.append(f"milestone={card.milestone or 'none'}")
     return " ".join(parts)

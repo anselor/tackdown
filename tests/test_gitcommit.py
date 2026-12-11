@@ -18,7 +18,7 @@ def _make(tmp_path, commit):
     repo = tmp_path / "repo"
     repo.mkdir()
     store = init_board(repo / "tackdown", name="Test", prefix="TD",
-                       agents=["claude", "alpha", "beta"], default_owner="claude")
+                       agents=["claude", "alpha", "beta"], default_agent="claude")
     cfg = store.read_config()
     cfg.commit = commit
     store.write_config(cfg)
@@ -104,7 +104,7 @@ def test_board_at_repository_root_commits_only_board_files(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     store = init_board(repo, name="Test", prefix="TD",
-                       agents=["claude", "alpha", "beta"], default_owner="claude")
+                       agents=["claude", "alpha", "beta"], default_agent="claude")
     cfg = store.read_config()
     cfg.commit = "auto"
     store.write_config(cfg)

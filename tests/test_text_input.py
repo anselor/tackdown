@@ -78,9 +78,9 @@ def test_none_is_refused_as_milestone_id(board):
 
 def test_none_is_refused_as_a_name(tmp_path):
     with pytest.raises(BadRequest, match="none"):
-        init_board(tmp_path / "a", name="A", prefix="A", agents=["none", "b"], default_owner="b")
+        init_board(tmp_path / "a", name="A", prefix="A", agents=["none", "b"], default_agent="b")
     with pytest.raises(BadRequest, match="none"):
-        init_board(tmp_path / "b", name="B", prefix="B", human="none", agents=["b"], default_owner="b")
+        init_board(tmp_path / "b", name="B", prefix="B", human="none", agents=["b"], default_agent="b")
 
 
 def test_none_is_refused_as_a_label_in_a_list(board):

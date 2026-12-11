@@ -12,7 +12,7 @@ from tackdown.ops import OPS
 def test_init_then_round_trip(tmp_path, capsys):
     d = str(tmp_path / "tackdown")
     assert main(["init", "--dir", d, "--name", "Demo", "--prefix", "DM",
-                 "--agents", "claude,alpha", "--default-owner", "claude"]) == 0
+                 "--agents", "claude,alpha", "--default-agent", "claude"]) == 0
     assert d in capsys.readouterr().out
     assert main(["--dir", d, "--as", "alpha", "add", "Fix the thing", "--type", "bug"]) == 0
     assert "Created DM-1" in capsys.readouterr().out
@@ -25,7 +25,7 @@ def test_init_then_round_trip(tmp_path, capsys):
 def test_init_defaults_to_local_directory(tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(["init", "--name", "Demo", "--prefix", "DM", "--agents", "claude",
-                 "--default-owner", "claude"]) == 0
+                 "--default-agent", "claude"]) == 0
     assert (tmp_path / "tackdown" / "board.md").exists()
     assert "tackdown" in capsys.readouterr().out
 
@@ -62,8 +62,8 @@ def test_no_board_exit_1(tmp_path, capsys, monkeypatch):
 
 def test_check_exit_codes(cli_dir, capsys):
     assert main(["--dir", cli_dir, "check"]) == 0
-    assert capsys.readouterr().out == ("warning: board.md: agent claude owns no card, has written no note and has no inbox items\n"
-                                       "warning: board.md: agent alpha owns no card, has written no note and has no inbox items\n")
+    assert capsys.readouterr().out == ("warning: board.md: agent claude has no assigned card, has written no note and has no inbox items\n"
+                                       "warning: board.md: agent alpha has no assigned card, has written no note and has no inbox items\n")
     assert main(["init", "--dir", str(Path(cli_dir).parent / "other" / "tackdown")]) == 0
     capsys.readouterr()
     assert main(["--dir", str(Path(cli_dir).parent / "other" / "tackdown"), "check"]) == 0
@@ -103,11 +103,11 @@ def test_guide_is_short_and_names_every_operation(capsys):
 def test_guide_ownership_sentence_matches_edit_behaviour(board, store, capsys):
     from conftest import make_card
     make_card(store, "TD-1")
-    make_card(store, "TD-2", owner="claude")
+    make_card(store, "TD-2", assignee="claude")
     assert main(["guide"]) == 0
-    assert "If the card has no owner, state=active makes you its owner." in capsys.readouterr().out
-    assert board.edit("TD-1", state="active", actor="alpha").card.owner == "alpha"
-    assert board.edit("TD-2", state="active", actor="alpha").card.owner == "claude"
+    assert "If the card has no assignee, state=active assigns it to you." in capsys.readouterr().out
+    assert board.edit("TD-1", state="active", actor="alpha").card.assignee == "alpha"
+    assert board.edit("TD-2", state="active", actor="alpha").card.assignee == "claude"
 
 
 def test_milestone_commands(cli_dir, capsys):
@@ -181,7 +181,7 @@ def test_json_output_is_one_document(tmp_path, capsys):
 def test_guide_uses_board_human_name(tmp_path, capsys, monkeypatch):
     d = str(tmp_path / "tackdown")
     assert main(["init", "--dir", d, "--name", "Demo", "--prefix", "DM", "--agents", "claude",
-                 "--default-owner", "claude", "--human", "eric"]) == 0
+                 "--default-agent", "claude", "--human", "eric"]) == 0
     capsys.readouterr()
     assert main(["--dir", d, "guide"]) == 0
     out = capsys.readouterr().out

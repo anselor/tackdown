@@ -32,7 +32,7 @@ def test_inbox_seed_reaches_the_model_without_a_mention_or_question(tmp_path, na
     items = board.store.read_inbox(ACTOR)
     assert items and all(i.card == "TD-3" for i in items)
     card = board.show("TD-3")
-    assert card.state == "active" and card.owner == ACTOR
+    assert card.state == "active" and card.assignee == ACTOR
     assert all(n.kind in ("note", "change") and f"@{ACTOR}" not in n.text for n in card.notes)
 
 

@@ -76,15 +76,15 @@ def _card(board: Board, id: str, title: str, **fields) -> None:
 
 def _base_board(root: Path) -> Board:
     init_board(root, name="Eval", prefix="TD", human=HUMAN, agents=["claude", ACTOR],
-               default_owner="claude")
+               default_agent="claude")
     board = Board(root)
     board.milestone_add("M1", "First release", state="active")
     _card(board, "TD-1", "Exporter", type="epic", milestone="M1")
     _card(board, "TD-2", "Retry failed uploads", type="feature", parent="TD-1",
           milestone="M1", body="Retry an upload up to three times before reporting an error.")
     _card(board, "TD-3", "Fix date parsing in the report", type="bug", parent="TD-1", milestone="M1",
-          owner="claude")
-    _card(board, "TD-4", "Update the install guide", milestone="M1", owner="claude")
+          assignee="claude")
+    _card(board, "TD-4", "Update the install guide", milestone="M1", assignee="claude")
     return board
 
 
@@ -102,12 +102,12 @@ def seed_ask(root: Path) -> Board:
 
 def _active_for_actor(board: Board, card_id: str) -> None:
     card = board.show(card_id)
-    card.state, card.owner = "active", ACTOR
+    card.state, card.assignee = "active", ACTOR
     board.store.write_card(card)
 
 
 def seed_inbox_info(root: Path) -> Board:
-    """Three informational items on TD-3, which the model owns and is working on; no mention."""
+    """Three informational items on TD-3, which is assigned to the model and active; no mention."""
     board = _base_board(root)
     _active_for_actor(board, "TD-3")
     draft_add(board, "TD-3", "priority", "high")
@@ -119,7 +119,7 @@ def seed_inbox_info(root: Path) -> Board:
 
 
 def seed_inbox_do(root: Path) -> Board:
-    """One item on TD-3, which the model owns and is working on, asking for one change now."""
+    """One item on TD-3, which is assigned to the model and active, asking for one change now."""
     board = _base_board(root)
     _active_for_actor(board, "TD-3")
     draft_add(board, "TD-3", "note", "Please add the label finance to this card now.")
@@ -130,7 +130,7 @@ def seed_inbox_do(root: Path) -> Board:
 def seed_inbox_question(root: Path) -> Board:
     """Two items on TD-3: the person hands the card to the model, then asks it a question."""
     board = _base_board(root)
-    board.edit("TD-3", owner=ACTOR, actor=HUMAN)
+    board.edit("TD-3", assignee=ACTOR, actor=HUMAN)
     board.note("TD-3", f"@{ACTOR} Should the report keep the old date format for existing files?",
                kind="question", actor=HUMAN)
     return board
@@ -138,7 +138,7 @@ def seed_inbox_question(root: Path) -> Board:
 
 def seed_finish(root: Path) -> Board:
     board = _base_board(root)
-    board.edit("TD-2", state="active", owner=ACTOR, actor=ACTOR)
+    board.edit("TD-2", state="active", assignee=ACTOR, actor=ACTOR)
     return board
 
 
@@ -191,14 +191,14 @@ def _compare(before: Snapshot, board: Board, target: str | None, allowed: set[st
 
 
 def judge_start(board: Board, before: Snapshot) -> Verdict:
-    new_notes, error = _compare(before, board, "TD-2", {"state", "owner", "next"})
+    new_notes, error = _compare(before, board, "TD-2", {"state", "assignee", "next"})
     if error:
         return False, error
     card = board.show("TD-2")
     if card.state != "active":
         return False, f"TD-2 state is {card.state}"
-    if card.owner != ACTOR:
-        return False, f"TD-2 owner is {card.owner}"
+    if card.assignee != ACTOR:
+        return False, f"TD-2 assignee is {card.assignee}"
     if any(n[1] != ACTOR or n[2] != "note" for n in new_notes):
         return False, f"unexpected new notes {[(n[1], n[2]) for n in new_notes]}"
     return True, ""

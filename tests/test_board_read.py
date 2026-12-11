@@ -9,9 +9,9 @@ def seed(store):
     store.write_milestone(Milestone("M5", "M5", "active", 20))
     store.write_milestone(Milestone("M4", "M4", "released", 10))
     make_card(store, "TD-1", type="epic", state="active", milestone="M5")
-    make_card(store, "TD-2", state="done", milestone="M5", parent="TD-1", owner="alpha")
-    make_card(store, "TD-3", state="active", milestone="M5", parent="TD-1", owner="alpha", priority="urgent")
-    make_card(store, "TD-4", state="todo", milestone="M5", owner="beta", priority="high", labels=["ui"])
+    make_card(store, "TD-2", state="done", milestone="M5", parent="TD-1", assignee="alpha")
+    make_card(store, "TD-3", state="active", milestone="M5", parent="TD-1", assignee="alpha", priority="urgent")
+    make_card(store, "TD-4", state="todo", milestone="M5", assignee="beta", priority="high", labels=["ui"])
     make_card(store, "TD-5", state="todo", milestone="M4", type="bug")
 
 
@@ -50,7 +50,7 @@ def test_list_filters(board, store):
 
 
 @pytest.mark.parametrize("kw,needle", [({"state": "doing"}, "todo, active, blocked, verify, done"),
-                                       ({"owner": "nobody"}, "alpha"), ({"milestone": "M9"}, "M5"),
+                                       ({"assignee": "nobody"}, "alpha"), ({"milestone": "M9"}, "M5"),
                                        ({"mine": True}, "--as"), ({"count": 0}, "count"),
                                        ({"offset": -1}, "offset"), ({"parent": "TD-99"}, "no card TD-99")])
 def test_list_bad_request_names_accepted_values(board, store, kw, needle):
@@ -86,7 +86,7 @@ def test_broken_file_is_skipped_and_reported(board, store):
 
 def test_check_finds_dangling_references_and_warns_on_done_epic(board, store):
     seed(store)
-    make_card(store, "TD-7", owner="ghost")
+    make_card(store, "TD-7", assignee="ghost")
     make_card(store, "TD-8", milestone="M9")
     make_card(store, "TD-9", parent="TD-4")
     make_card(store, "TD-10", type="epic", parent="TD-1")
@@ -134,9 +134,9 @@ def test_status_reports_unreadable_milestone_instead_of_raising(board, store):
 
 def test_list_mine_with_other_owner_is_refused(board, store):
     seed(store)
-    with pytest.raises(BadRequest, match="mine.*owner"):
-        board.list(mine=True, owner="beta", actor="alpha")
-    assert [c.id for c in board.list(mine=True, owner="Alpha", actor="alpha").cards] == ["TD-3"]
+    with pytest.raises(BadRequest, match="mine.*assignee"):
+        board.list(mine=True, assignee="beta", actor="alpha")
+    assert [c.id for c in board.list(mine=True, assignee="Alpha", actor="alpha").cards] == ["TD-3"]
 
 
 def test_check_reports_inbox_file_name_that_is_not_lowercase(board, store):

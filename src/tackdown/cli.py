@@ -50,6 +50,8 @@ def _build_parser() -> argparse.ArgumentParser:
             else:
                 suffix = f" Values: {', '.join(param.choices)}." if param.choices else ""
                 p.add_argument(f"--{param.name}", dest=param.name, metavar="VALUE", help=param.help + suffix)
+                if param.name == "assignee":                 # the name before design 21; not shown in help
+                    p.add_argument("--owner", dest="assignee", metavar="VALUE", help=argparse.SUPPRESS)
         if op.name == "status":
             p.add_argument("--wait", type=float, metavar="SECONDS",
                            help="Wait up to this many seconds for an inbox item first.")
@@ -59,8 +61,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--prefix", help="Card id prefix, like TD. Default: derived from the name.")
     p.add_argument("--agents", default="", help="Comma-separated agent names. Default: none; "
                                                 "an agent is added when it first acts.")
-    p.add_argument("--default-owner", help="Agent that receives what the person writes on a card with no owner "
-                                           "when nobody else is addressed. Default: the first agent.")
+    p.add_argument("--default-agent", help="Agent that receives what the person writes on a card with no "
+                                           "assignee when nobody else is addressed. Default: the first agent.")
     p.add_argument("--human", default="user", help="Name of the person. Default: user.")
     command("check", "Validate every board file and reference.")
     p = command("watch", "Print one line for each new item in your inbox until stopped. Needs --as.")
@@ -138,10 +140,10 @@ def _init(args: argparse.Namespace) -> int:
     root = Path(getattr(args, "g_dir", None) or "tackdown")
     agents = [a.strip() for a in args.agents.split(",") if a.strip()]
     store = init_board(root, name=args.name, prefix=args.prefix, human=args.human,
-                       agents=agents, default_owner=args.default_owner)
+                       agents=agents, default_agent=args.default_agent)
     path = str(root.resolve())
     text = (f"Created board at {path}\n"
-            f"Next: tackdown --as {store.read_config().default_agent or 'NAME'} add \"First task\"\n"
+            f"Next: tackdown --as {store.read_config().effective_default_agent or 'NAME'} add \"First task\"\n"
             f"Then: tackdown serve")
     _emit(args, {"path": path}, text)
     return 0

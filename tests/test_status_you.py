@@ -51,7 +51,7 @@ def test_python_status_carries_you(tmp_path):
 
 def test_mcp_status_tool_names_the_caller_and_the_inbox_resource_does_not(tmp_path):
     root = _board(tmp_path)
-    Board(root).add("x", owner="alpha", actor="user")
+    Board(root).add("x", assignee="alpha", actor="user")
     core = McpCore(None, root, env={}, cwd=tmp_path)
     core.identify("codex-mcp-client")
     is_error, text = core.call("tackdown_status", {})

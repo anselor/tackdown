@@ -20,14 +20,14 @@ name: "Demo"
 prefix: DM
 human: user
 agents: [claude, alpha]
-default_owner: claude
+default_agent: claude
 commit: off
 """
 
 
 def board_with(parent: Path, extra_lines: str = "", body: str = "Headline.\n") -> Path:
     root = parent / "tackdown"
-    init_board(root, name="Demo", prefix="DM", agents=["claude", "alpha"], default_owner="claude")
+    init_board(root, name="Demo", prefix="DM", agents=["claude", "alpha"], default_agent="claude")
     (root / "board.md").write_text(BASE + extra_lines + "---\n" + body, encoding="utf-8")
     return root
 
@@ -71,7 +71,7 @@ def test_invalid_keys_name_file_key_and_values(tmp_path, capsys, line, message):
 
 def test_init_does_not_write_the_keys(tmp_path):
     root = tmp_path / "tackdown"
-    init_board(root, name="Demo", prefix="DM", agents=["claude"], default_owner="claude")
+    init_board(root, name="Demo", prefix="DM", agents=["claude"], default_agent="claude")
     text = (root / "board.md").read_text()
     assert not re.search(r"^(project|serve|channel):", text, re.M)
 
@@ -96,7 +96,7 @@ def test_board_with_the_keys_round_trips_in_write_order(tmp_path):
     store.write_config(store.read_config())
     text = (root / "board.md").read_text()
     keys = re.findall(r"^(\w+):", text.split("---")[1], re.M)
-    assert keys == ["name", "prefix", "human", "agents", "default_owner", "commit",
+    assert keys == ["name", "prefix", "human", "agents", "default_agent", "commit",
                     "project", "serve", "channel", "owner_note"]
     again = (root / "board.md").read_bytes()
     store.write_config(store.read_config())

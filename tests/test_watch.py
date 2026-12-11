@@ -113,7 +113,7 @@ def test_each_id_is_printed_once_even_after_ack(board):
 def test_batch_items_are_self_contained_lines(board):
     from tackdown import draft
 
-    card = board.add("x", owner="alpha", actor="claude").card.id
+    card = board.add("x", assignee="alpha", actor="claude").card.id
     w = Watcher(board, "--as", "alpha")
     w.settle()
     draft.draft_add(board, card, "note", "first\nsecond line")

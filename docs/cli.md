@@ -29,7 +29,7 @@ Inbox (0): nothing to handle.
 - `--name NAME`: the board name. Default: the name of the directory that holds the board directory (`project` above).
 - `--prefix PREFIX`: the card id prefix. Default: derived from the name. Two or more words (split at every character that is not a letter or digit): the first character of each of the first four words; one word: its first two characters; upper-cased. `TD` when the result does not start with an ASCII letter, contains a character other than ASCII letters and digits, or is shorter than two characters. `my-project` gives `MP`, `tackdown` `TA`, `table formatter v2` `TFV`, `2048` `TD`.
 - `--agents A,B`: agent names to list now. Default: none; an agent is added when it first acts (see Identity).
-- `--default-owner NAME`: the default agent, one of `--agents`. Default: not set; the default agent is then the first agent.
+- `--default-agent NAME`: the default agent, one of `--agents`. Default: not set; the default agent is then the first agent.
 - `--human NAME`: the person's name. Default: `user`.
 
 With `--agents`, the `Next:` line names the default agent in place of `NAME`. Output of every operation is compact plain text; `--json` prints the same data as JSON; [api.md](api.md) lists the keys.
@@ -41,10 +41,10 @@ The command line and the MCP tools are generated from one table. Names and argum
 | Operation | Purpose | Arguments |
 |---|---|---|
 | `status` | Show the board summary and your inbox. Start here. | none (shell only: `--wait SECONDS`) |
-| `list` | List cards, one line each. Done cards and epics are hidden unless you filter for them. | `state`, `type`, `owner`, `milestone`, `parent`, `label`, `mine`, `offset`, `count` |
+| `list` | List cards, one line each. Done cards and epics are hidden unless you filter for them. | `state`, `type`, `assignee`, `milestone`, `parent`, `label`, `mine`, `offset`, `count` |
 | `show` | Show one card with its notes. | `id` (required), `all` |
-| `add` | Create a card. Returns the new card id. | `title` (required), `type`, `body`, `milestone`, `parent`, `priority`, `owner`, `prefix`, `links` |
-| `edit` | Change fields of a card. Moving a card to blocked needs a note saying what it waits on. | `id` (required), `state`, `title`, `priority`, `owner`, `milestone`, `parent`, `labels`, `links`, `next`, `body`, `note` |
+| `add` | Create a card. Returns the new card id. | `title` (required), `type`, `body`, `milestone`, `parent`, `priority`, `assignee`, `prefix`, `links` |
+| `edit` | Change fields of a card. Moving a card to blocked needs a note saying what it waits on. | `id` (required), `state`, `title`, `priority`, `assignee`, `milestone`, `parent`, `labels`, `links`, `next`, `body`, `note` |
 | `note` | Add a note to a card. To answer a question use kind=answer and to=<note id>. | `id` (required), `text` (required), `kind`, `to` |
 | `ack` | Mark inbox items as handled. | `items` (required) |
 
@@ -57,7 +57,8 @@ Fixed values:
 - `mine`, `all`: `yes` or `no` (`true` and `false` are also accepted).
 - `list` returns 30 cards by default; the last line gives the total and the `offset` for the next page.
 - `show` returns the last 10 notes unless `all` is `yes`.
-- `edit` accepts `none` to clear `owner`, `milestone`, `parent`, `labels`, `links` and `next`. An empty argument means not given.
+- `--owner` is accepted as a former name of `--assignee` on `list`, `add` and `edit`; it is not shown in the help.
+- `edit` accepts `none` to clear `assignee`, `milestone`, `parent`, `labels`, `links` and `next`. An empty argument means not given.
 - `labels`, `links` and `items` are comma-separated.
 - `links`: paths relative to the repository root (the git top level that holds the board directory, or the board directory's parent outside git) and `http://` or `https://` URLs, for example `docs/export-plan.md,shots/report.png,https://example.org/spec`. A path may not be absolute, start with `~`, contain a `..` or `.` segment, or point inside `.git`; spaces, commas, quotes, brackets and backslashes are refused. A path that does not exist is accepted with a warning. `show` lists the links.
 
@@ -83,7 +84,7 @@ Operations that write, and `ack`, need an identity. There is no default on the c
 - `status` and `list` run without an identity; `status` then omits the inbox.
 - `NAME` is matched against the person's name and the agents in `board.md` without regard to case. A name that is not there is added to `agents` (lower-cased) by the first operation that uses it: any write, `ack`, `status`, `list --mine`, `status --wait` and `watch`. With `commit: auto` that change is committed on its own, `board.md` alone, as `tackdown: agent NAME joined`. The result does not mention it. The name is added only when the operation succeeds. When the board cannot be written (read-only directory, the lock held for more than 2 seconds), an operation that only reads (`status`, `list`, `watch`) runs under the name without adding it and the next operation tries again; an operation that writes fails with its usual error.
 - A valid name is 1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit, and not `none` or `all`. Any other name is refused with one line naming this rule.
-- `owner` values and filters still need a known name, and `@name` in a note notifies only a known name. Acting is the only way a name is added, besides editing `board.md`.
+- `assignee` values and filters still need a known name, and `@name` in a note notifies only a known name. Acting is the only way a name is added, besides editing `board.md`.
 - The person uses the same commands with `--as` set to the `human` name.
 
 ## Board location and git worktrees
@@ -109,7 +110,7 @@ tackdown never pushes, pulls or changes branches.
 
 ## Checking a board
 
-`tackdown check` validates every file and reference and prints one line per problem as `level: path: message`, or `No problems found.` It exits with 1 when any problem has level `error` and with 0 otherwise. Checked: file syntax, field values, `board.md` (prefix, names, `default_owner` among the agents), unknown owners, milestones and parents, invalid links, duplicate note ids, answers that do not point at a question, inbox files and items that point at nothing, and `views.json`. A warning is given for a link path that does not exist, for an epic that is `done` with unfinished children, for an agent in `agents` that owns no card, has written no note and has no inbox items (`agent NAME owns no card, has written no note and has no inbox items`), and for a `.gitignore` that lacks a line `tackdown init` now writes (`.lock*`, `.draft.json`, `*.tmp-*`); the warning names the lines to add and the file is not changed.
+`tackdown check` validates every file and reference and prints one line per problem as `level: path: message`, or `No problems found.` It exits with 1 when any problem has level `error` and with 0 otherwise. Checked: file syntax, field values, `board.md` (prefix, names, `default_agent` among the agents), unknown assignees, milestones and parents, invalid links, duplicate note ids, answers that do not point at a question, inbox files and items that point at nothing, and `views.json`. A warning is given for a link path that does not exist, for an epic that is `done` with unfinished children, for an agent in `agents` that has no assigned card, has written no note and has no inbox items (`agent NAME has no assigned card, has written no note and has no inbox items`), and for a `.gitignore` that lacks a line `tackdown init` now writes (`.lock*`, `.draft.json`, `*.tmp-*`); the warning names the lines to add and the file is not changed.
 
 ## Watching the inbox
 

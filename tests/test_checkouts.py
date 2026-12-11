@@ -23,7 +23,7 @@ SHA256 = "f" * 64
 
 def _board(parent: Path, name: str = "Demo") -> Path:
     root = parent / "tackdown"
-    init_board(root, name=name, prefix="TD", agents=["claude", "alpha"], default_owner="claude")
+    init_board(root, name=name, prefix="TD", agents=["claude", "alpha"], default_agent="claude")
     return root
 
 

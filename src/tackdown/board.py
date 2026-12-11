@@ -21,7 +21,7 @@ from .store import _PREFIX, GITIGNORE_LINES, Store, find_board_dir, name_problem
 _CLEAR = object()
 _LABEL = re.compile(r"[a-z0-9][a-z0-9_-]*")
 _NOTE_KINDS_WRITABLE = ("note", "question", "answer")
-_EDIT_FIELDS = "state, title, priority, owner, milestone, parent, labels, links, next, body, note"
+_EDIT_FIELDS = "state, title, priority, assignee, milestone, parent, labels, links, next, body, note"
 
 _SUMMARY_LENGTH = 100
 _POLL_SECONDS = 0.5
@@ -115,15 +115,23 @@ def _progress(cards: Iterable[Card]) -> Progress:
     return Progress(counts, sum(counts.values()), percent_done(counts))
 
 
-def addressees(config: BoardConfig, card: Card, note: Note, *, new_owner: str | None = None,
-               previous_owner: str | None = None, was_active: bool = False) -> list[str]:
+def _check_renamed(item: object, path: str, add: Callable[[str, str, str], None]) -> None:
+    pair = files.renamed_key_conflict(item)
+    if pair is not None:
+        current, former = pair
+        add("warning", path, f"both {current} and {former} are set: {current} is used, "
+                             f"{former} is dropped on the next write")
+
+
+def addressees(config: BoardConfig, card: Card, note: Note, *, new_assignee: str | None = None,
+               previous_assignee: str | None = None, was_active: bool = False) -> list[str]:
     """The names that get an inbox item for `note` on `card` (the card as written); never its author.
 
     1. every valid @mention in the text;
     2. the author of the question, when the note is an answer;
-    3. `new_owner`, when an edit changes the owner, and `previous_owner` when `was_active`;
-    4. the card's owner, when the card is active now or `was_active` before the write.
-    When these reach nobody: anything the human wrote goes to the card's owner in any state,
+    3. `new_assignee`, when an edit changes the assignee, and `previous_assignee` when `was_active`;
+    4. the card's assignee, when the card is active now or `was_active` before the write.
+    When these reach nobody: anything the human wrote goes to the card's assignee in any state,
     else to the default agent (design 20.5); a question an agent wrote goes to the human. Any
     other note that reaches nobody has no addressee.
     """
@@ -132,12 +140,12 @@ def addressees(config: BoardConfig, card: Card, note: Note, *, new_owner: str | 
         asked = next((n for n in card.notes if n.id == note.ref and n.kind == "question"), None)
         if asked is not None:
             candidates.append(asked.author)
-    if new_owner:
-        candidates.append(new_owner)
-    if previous_owner and was_active:
-        candidates.append(previous_owner)
-    if card.owner and (card.state == "active" or was_active):
-        candidates.append(card.owner)
+    if new_assignee:
+        candidates.append(new_assignee)
+    if previous_assignee and was_active:
+        candidates.append(previous_assignee)
+    if card.assignee and (card.state == "active" or was_active):
+        candidates.append(card.assignee)
     found: list[str] = []
     for name in candidates:
         if name != note.author and name not in found:
@@ -146,7 +154,7 @@ def addressees(config: BoardConfig, card: Card, note: Note, *, new_owner: str | 
         if note.author != config.human:
             fallback = [config.human]
         else:
-            fallback = [card.owner, config.default_agent]
+            fallback = [card.assignee, config.effective_default_agent]
         chosen = next((name for name in fallback if name and name != note.author), None)
         if chosen is not None:
             found.append(chosen)
@@ -159,8 +167,8 @@ class Route:
     card: Card
     note: Note
     batch: bool = False
-    new_owner: str | None = None
-    previous_owner: str | None = None
+    new_assignee: str | None = None
+    previous_assignee: str | None = None
     was_active: bool = False
 
 
@@ -187,8 +195,8 @@ class Board:
                 return item
         raise BadRequest(f"invalid {label} {value!r}: use one of {', '.join(accepted)}")
 
-    def _owner_name(self, value: str, config: BoardConfig) -> str:
-        return self._choice(value, "name", config.names)
+    def _assignee_name(self, value: str, config: BoardConfig) -> str:
+        return self._choice(value, "assignee", config.names)
 
     def _actor(self, actor: str, config: BoardConfig) -> tuple[str, bool]:
         """The stored name of `actor` and whether it is new. A new valid name is appended to
@@ -290,7 +298,7 @@ class Board:
         return Status(config.summary, _progress(work).counts, milestones, inbox, problems, no_milestone,
                       actor)
 
-    def list(self, *, state: str | None = None, type: str | None = None, owner: str | None = None,
+    def list(self, *, state: str | None = None, type: str | None = None, assignee: str | None = None,
              milestone: str | None = None, parent: str | None = None, label: str | None = None,
              mine: bool = False, offset: int = 0, count: int = 30, actor: str | None = None) -> CardPage:
         if count < 1:
@@ -300,22 +308,22 @@ class Board:
         if mine:
             if actor is None:
                 raise BadRequest("mine needs an actor: pass --as NAME")
-            if owner is not None and owner.lower() != actor.lower():
-                raise BadRequest("mine and owner conflict: use one or the other")
-            owner = None
+            if assignee is not None and assignee.lower() != actor.lower():
+                raise BadRequest("mine and assignee conflict: use one or the other")
+            assignee = None
         config = self.store.read_config()
         if state is not None:
             state = self._choice(state, "state", STATES)
         if type is not None:
             type = self._choice(type, "type", TYPES)
-        if owner is not None:
-            owner = self._owner_name(owner, config)
+        if assignee is not None:
+            assignee = self._assignee_name(assignee, config)
         if milestone is not None:
             milestone = self._milestone_id(milestone)
         if parent is not None:
             parent = self._card_id(parent)
         if mine:
-            owner = self._join(actor)
+            assignee = self._join(actor)
         cards, errors = self.store.read_cards()
         selected = []
         for card in cards:
@@ -325,7 +333,7 @@ class Board:
                 continue
             if (state and card.state != state) or (type and card.type != type):
                 continue
-            if (owner and card.owner != owner) or (milestone and card.milestone != milestone):
+            if (assignee and card.assignee != assignee) or (milestone and card.milestone != milestone):
                 continue
             if parent and card.parent != parent:
                 continue
@@ -357,11 +365,12 @@ class Board:
         root = repo_root(self.store.root)
         for card in cards:
             path = f"cards/{card.id}.md"
+            _check_renamed(card, path, add)
             for link in card.links:
                 if not is_url(link) and not (root / link).exists():
                     add("warning", path, f"link {link} does not exist in the repository")
-            if card.owner is not None and card.owner not in config.names:
-                add("error", path, f"owner {card.owner!r} is not a known name: {', '.join(config.names)}")
+            if card.assignee is not None and card.assignee not in config.names:
+                add("error", path, f"assignee {card.assignee!r} is not a known name: {', '.join(config.names)}")
             if card.milestone is not None and card.milestone not in milestone_ids:
                 add("error", path, f"milestone {card.milestone!r} does not exist")
             if card.parent is not None:
@@ -403,13 +412,14 @@ class Board:
             if name in seen:
                 add("error", "board.md", f"name {name!r} more than once: names must be unique")
             seen.add(name)
-        if config.default_owner is not None and config.default_owner not in config.agents:
-            add("error", "board.md", f"default_owner {config.default_owner!r} is not one of the agents: "
+        _check_renamed(config, "board.md", add)
+        if config.default_agent is not None and config.default_agent not in config.agents:
+            add("error", "board.md", f"default_agent {config.default_agent!r} is not one of the agents: "
                                      f"{', '.join(config.agents) or '(none)'}")
 
     def _check_idle_agents(self, config: BoardConfig, cards: list[Card],
                            add: Callable[[str, str, str], None]) -> None:
-        active = {c.owner for c in cards} | {n.author for c in cards for n in c.notes}
+        active = {c.assignee for c in cards} | {n.author for c in cards for n in c.notes}
         for agent in config.agents:
             if agent in active or name_problem(agent):
                 continue
@@ -418,7 +428,7 @@ class Board:
                     continue
             except BoardError:
                 continue                                    # reported by _check_inbox
-            add("warning", "board.md", f"agent {agent} owns no card, has written no note and has no inbox items")
+            add("warning", "board.md", f"agent {agent} has no assigned card, has written no note and has no inbox items")
 
     def _check_gitignore(self, add: Callable[[str, str, str], None]) -> None:
         path = self.store.root / ".gitignore"
@@ -557,8 +567,8 @@ class Board:
         for route in routes:
             card, note = route.card, route.note
             item_id = f"{card.id}#{note.id}"
-            recipients = addressees(config, card, note, new_owner=route.new_owner,
-                                    previous_owner=route.previous_owner, was_active=route.was_active)
+            recipients = addressees(config, card, note, new_assignee=route.new_assignee,
+                                    previous_assignee=route.previous_assignee, was_active=route.was_active)
             for recipient in recipients:
                 items = held(recipient)
                 if not any(item.id == item_id for item in items):
@@ -586,7 +596,7 @@ class Board:
         return note
 
     def add(self, title: str, type: str = "task", *, body: str = "", milestone: str | None = None,
-            parent: str | None = None, priority: str = "normal", owner: str | None = None,
+            parent: str | None = None, priority: str = "normal", assignee: str | None = None,
             prefix: str | None = None, links: list[str] | None = None, actor: str) -> Result:
         with self.store.lock():
             config = self.store.read_config()
@@ -598,7 +608,7 @@ class Board:
             prefix = (prefix or config.prefix).upper()
             if not _PREFIX.fullmatch(prefix):
                 raise BadRequest(f"invalid prefix {prefix!r}: use letters and digits, starting with a letter")
-            owner = self._owner_name(owner, config) if owner is not None else None
+            assignee = self._assignee_name(assignee, config) if assignee is not None else None
             milestone = self._milestone_id(milestone) if milestone is not None else None
             links, link_warnings = self._links(links or [])
             cards, _ = self.store.read_cards()
@@ -607,7 +617,7 @@ class Board:
             numbers = [int(i.rsplit("-", 1)[1]) for i in self.store.card_ids() if i.rsplit("-", 1)[0] == prefix]
             now = self._clock()
             card = Card(id=f"{prefix}-{max(numbers, default=0) + 1}", title=title, type=type, state="todo",
-                        priority=priority, owner=owner, milestone=milestone, parent=parent,
+                        priority=priority, assignee=assignee, milestone=milestone, parent=parent,
                         links=links, created=now, updated=now, body=body)
             joined = self._save_join(config, actor) if new else []
             self.store.write_card(card)
@@ -615,19 +625,19 @@ class Board:
             return self._finish(result, f"tackdown: add {card.id} ({actor})")
 
     def edit(self, card_id: str, *, state: str | None = None, title: str | None = None,
-             priority: str | None = None, owner: str | None = None, milestone: str | None = None,
+             priority: str | None = None, assignee: str | None = None, milestone: str | None = None,
              parent: str | None = None, labels: list[str] | None = None, links: list[str] | None = None,
              next: str | None = None, body: str | None = None, note: str | None = None,
              actor: str) -> Result:
         with self.store.lock():
             config = self.store.read_config()
-            changes = (state, title, priority, owner, milestone, parent, labels, links, next, body, note)
+            changes = (state, title, priority, assignee, milestone, parent, labels, links, next, body, note)
             if all(value is None for value in changes):
                 raise BadRequest(f"nothing to change: pass at least one of {_EDIT_FIELDS}")
             actor, new = self._actor(actor, config)
             card = self.store.read_card(card_id)
             old_state = card.state
-            old_owner = card.owner
+            old_assignee = card.assignee
             if state is not None:
                 state = self._choice(state, "state", STATES)
             if state == "blocked" and note is None:
@@ -642,8 +652,8 @@ class Board:
                 priority = self._choice(priority, "priority", PRIORITIES)
             if note is not None:
                 note = self._required_text(note, "note text")
-            if owner is not None:
-                owner = _CLEAR if self._cleared(owner) else self._owner_name(owner, config)
+            if assignee is not None:
+                assignee = _CLEAR if self._cleared(assignee) else self._assignee_name(assignee, config)
             if milestone is not None:
                 milestone = _CLEAR if self._cleared(milestone) else self._milestone_id(milestone)
             if parent is not None:
@@ -660,14 +670,14 @@ class Board:
             now = self._clock()
             if state is not None:
                 card.state = state
-                if state == "active" and owner is None and card.owner is None:
-                    card.owner = actor
+                if state == "active" and assignee is None and card.assignee is None:
+                    card.assignee = actor
             if title is not None:
                 card.title = title
             if priority is not None:
                 card.priority = priority
-            if owner is not None:
-                card.owner = None if owner is _CLEAR else owner
+            if assignee is not None:
+                card.assignee = None if assignee is _CLEAR else assignee
             if milestone is not None:
                 card.milestone = None if milestone is _CLEAR else milestone
             if parent is not None:
@@ -681,20 +691,20 @@ class Board:
             if body is not None:
                 card.body = body
             added = None
-            owner_changed = owner is not None and card.owner != old_owner
+            assignee_changed = assignee is not None and card.assignee != old_assignee
             written: list[Note] = []
-            if card.state != old_state and card.owner is not None and card.owner != actor:
+            if card.state != old_state and card.assignee is not None and card.assignee != actor:
                 text = f"state {old_state} -> {card.state}"
                 written.append(self._append_note(card, "change", text, actor, now))
-            if owner_changed:
-                text = f"owner {old_owner or 'none'} -> {card.owner or 'none'}"
+            if assignee_changed:
+                text = f"assignee {old_assignee or 'none'} -> {card.assignee or 'none'}"
                 written.append(self._append_note(card, "change", text, actor, now))
             if note is not None:
                 added = self._append_note(card, "note", note, actor, now)
                 written.append(added)
             context = {"was_active": old_state == "active"}
-            if owner_changed:
-                context.update(new_owner=card.owner, previous_owner=old_owner)
+            if assignee_changed:
+                context.update(new_assignee=card.assignee, previous_assignee=old_assignee)
             card.updated = now
             updates = self._plan_routes(config, [Route(card, n, **context) for n in written])
             joined = self._save_join(config, actor) if new else []

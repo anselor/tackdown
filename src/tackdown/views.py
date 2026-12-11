@@ -9,7 +9,8 @@ from .errors import BadRequest, BoardError
 from .model import TYPES
 
 FILE = "views.json"
-FILTER_KEYS = ("milestone", "type", "owner", "label", "text", "epic", "group")
+FILTER_KEYS = ("milestone", "type", "assignee", "label", "text", "epic", "group")
+RENAMED_FILTERS = {"owner": "assignee"}          # read as the current key (design 21); never written
 GROUPS = ("none", "epic", "milestone")
 MAX_VIEWS = 50
 MAX_NAME = 40
@@ -32,6 +33,10 @@ def _filters(number: int, filters: object) -> dict[str, str]:
     if not isinstance(filters, dict):
         raise BadRequest(f"view {number}: filters must be an object with keys {', '.join(FILTER_KEYS)}")
     result = {}
+    for former, current in RENAMED_FILTERS.items():
+        if former in filters:
+            filters = {(current if k == former and current not in filters else k): v
+                       for k, v in filters.items() if k != former or current not in filters}
     for key, value in filters.items():
         if key not in FILTER_KEYS:
             raise BadRequest(f"view {number}: unknown filter {key!r}: use {', '.join(FILTER_KEYS)}")

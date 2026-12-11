@@ -11,7 +11,7 @@ title: "Validate the config file on load"
 type: bug
 state: verify
 priority: high
-owner: alpha
+assignee: alpha
 milestone: M5
 parent: TD-3
 labels: [config, cli]
@@ -43,7 +43,7 @@ name: "Demo"
 prefix: TD
 human: user
 agents: [claude, codex, alpha, beta]
-default_owner: claude
+default_agent: claude
 commit: off
 ---
 Free text headline shown at the top of the page: readiness, current focus,
@@ -63,7 +63,7 @@ Optional description.
 
 def test_parse_card_fields_sections_and_notes():
     c = files.parse_card(CARD_TEXT, "cards/TD-17.md")
-    assert (c.id, c.type, c.state, c.priority, c.owner, c.milestone, c.parent) == \
+    assert (c.id, c.type, c.state, c.priority, c.assignee, c.milestone, c.parent) == \
            ("TD-17", "bug", "verify", "high", "alpha", "M5", "TD-3")
     assert c.labels == ["config", "cli"]
     assert c.summary.startswith("Description in Markdown.")

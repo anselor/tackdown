@@ -121,7 +121,7 @@ def default_board_name(root: Path) -> str:
 
 
 def init_board(root: Path, *, name: str | None = None, prefix: str | None = None, human: str = "user",
-               agents: Sequence[str] = (), default_owner: str | None = None) -> "Store":
+               agents: Sequence[str] = (), default_agent: str | None = None) -> "Store":
     """Create a board. `name` defaults to the name of the directory that holds `root`, `prefix`
     to one derived from the name."""
     root = Path(root)
@@ -138,8 +138,8 @@ def init_board(root: Path, *, name: str | None = None, prefix: str | None = None
     _check_name(human, "name")
     for agent in agents:
         _check_name(agent, "name")
-    if default_owner is not None and default_owner not in agents:
-        raise BadRequest(f"default_owner {default_owner!r} must be one of the agents: "
+    if default_agent is not None and default_agent not in agents:
+        raise BadRequest(f"default_agent {default_agent!r} must be one of the agents: "
                          f"{', '.join(agents) or '(none given)'}")
     if len({human, *agents}) != len(agents) + 1:
         raise BadRequest("names must be unique across the human and the agents")
@@ -148,7 +148,7 @@ def init_board(root: Path, *, name: str | None = None, prefix: str | None = None
     store = Store(root)
     store._write_text(root / ".gitignore", "".join(f"{line}\n" for line in GITIGNORE_LINES))
     store.write_config(BoardConfig(name=name, prefix=prefix, human=human, agents=list(agents),
-                                   default_owner=default_owner))
+                                   default_agent=default_agent))
     return store
 
 

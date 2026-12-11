@@ -8,7 +8,7 @@ from tackdown.store import init_board
 @pytest.fixture
 def store(tmp_path):
     return init_board(tmp_path / "tackdown", name="Test", prefix="TD",
-                      agents=["claude", "alpha", "beta"], default_owner="claude")
+                      agents=["claude", "alpha", "beta"], default_agent="claude")
 
 
 from tackdown.board import Board
@@ -28,7 +28,7 @@ def board(store):
 
 def board_problems(board):
     """`board.check()` without the warning for an agent that has nothing on the board (design 20.2)."""
-    return [p for p in board.check() if not p.message.endswith("owns no card, has written no note and has no inbox items")]
+    return [p for p in board.check() if not p.message.endswith("has no assigned card, has written no note and has no inbox items")]
 
 
 def make_card(store, id, **fields):
@@ -43,7 +43,7 @@ def make_card(store, id, **fields):
 @pytest.fixture
 def cli_dir(tmp_path):
     init_board(tmp_path / "tackdown", name="Demo", prefix="DM",
-               agents=["claude", "alpha"], default_owner="claude")
+               agents=["claude", "alpha"], default_agent="claude")
     return str(tmp_path / "tackdown")
 
 

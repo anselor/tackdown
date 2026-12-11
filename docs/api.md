@@ -29,7 +29,7 @@ Every JSON example below was produced by running the real command or request on 
 | `type` | string | `epic`, `feature`, `bug` or `task`. |
 | `state` | string | `todo`, `active`, `blocked`, `verify` or `done`. |
 | `priority` | string | `low`, `normal`, `high` or `urgent`. |
-| `owner` | string or null | Person or agent name. |
+| `assignee` | string or null | Person or agent name. |
 | `milestone` | string or null | Milestone id. |
 | `parent` | string or null | Id of the epic that holds this card. |
 | `labels` | array of string | Labels in file order. |
@@ -156,7 +156,7 @@ Example:
             "type": "epic",
             "state": "todo",
             "priority": "normal",
-            "owner": null,
+            "assignee": null,
             "milestone": "M1",
             "parent": null,
             "labels": [],
@@ -199,7 +199,7 @@ Example:
 
 ### 1.3 `list`
 
-Command: `tackdown list --json [--state S] [--type T] [--owner N] [--milestone M] [--parent ID] [--label L] [--mine yes] [--offset N] [--count N]`.
+Command: `tackdown list --json [--state S] [--type T] [--assignee N] [--milestone M] [--parent ID] [--label L] [--mine yes] [--offset N] [--count N]`.
 
 Done cards and epics are left out unless `--state` or `--type` asks for them. Cards are sorted by priority (urgent first), then prefix, then number. `--mine yes` needs `--as`.
 
@@ -237,7 +237,7 @@ Command: `tackdown show TD-2 --json`. The result envelope; `warnings` is always 
     "type": "task",
     "state": "todo",
     "priority": "normal",
-    "owner": "beta",
+    "assignee": "beta",
     "milestone": "M1",
     "parent": "TD-1",
     "labels": [],
@@ -277,7 +277,7 @@ Command: `tackdown --as alpha add "Parse input" --json`. Needs `--as`. The resul
 
 ### 1.6 `edit`
 
-Command: `tackdown --as alpha edit TD-2 --state active --note started --json`. Needs `--as`. The result envelope with the card after the change. When `--note` was given, the note is the last element of `card.notes`. A change of owner appends a note of kind `change`, and so does a state change made by someone other than the card's owner (`state active -> verify`). Near-miss `@name` warnings are given for `--note` only; mentions in `--body` and `--next` notify nobody. `--links` replaces the whole list (`none` clears it), with the warnings and errors of `add`.
+Command: `tackdown --as alpha edit TD-2 --state active --note started --json`. Needs `--as`. The result envelope with the card after the change. When `--note` was given, the note is the last element of `card.notes`. A change of assignee appends a note of kind `change`, and so does a state change made by someone other than the card's assignee (`state active -> verify`). Near-miss `@name` warnings are given for `--note` only; mentions in `--body` and `--next` notify nobody. `--links` replaces the whole list (`none` clears it), with the warnings and errors of `add`.
 
 ```
 {
@@ -298,7 +298,7 @@ Command: `tackdown --as alpha note TD-2 hi --json`. Needs `--as`. The result env
     "type": "task",
     "state": "todo",
     "priority": "normal",
-    "owner": "beta",
+    "assignee": "beta",
     "milestone": "M1",
     "parent": "TD-1",
     "labels": [],
@@ -529,7 +529,7 @@ An unknown route answers `{"error": "no such endpoint: POST /api/nothing"}` with
 
 | Key | Type | Meaning |
 |---|---|---|
-| `id`, `title`, `type`, `state`, `priority`, `owner`, `milestone`, `parent` | | As Card. |
+| `id`, `title`, `type`, `state`, `priority`, `assignee`, `milestone`, `parent` | | As Card. |
 | `labels` | array of string | As Card. |
 | `updated` | string | As Card. |
 | `summary` | string | The first paragraph of the body (text up to the first blank line). |
@@ -558,7 +558,7 @@ Example, shortened: `cards`, `inbox.human` and `draft` are cut to the first elem
   "no_milestone": [],
   "cards": [
     {"id": "TD-2", "title": "Parse input", "type": "task", "state": "active", "priority": "normal",
-     "owner": "beta", "milestone": "M1", "parent": "TD-1", "labels": ["ui", "fast"],
+     "assignee": "beta", "milestone": "M1", "parent": "TD-1", "labels": ["ui", "fast"],
      "updated": "2026-12-07T16:04:41Z", "summary": "Ask @beta and @gamma.", "next": "wait for answer",
      "needs_you": true, "open_questions": 4}
   ],
@@ -599,7 +599,7 @@ The page shows `image` links inline, fetches `text` links on request and renders
 
 ```
 {"id": "TD-2", "title": "Parse input", "type": "task", "state": "active", "priority": "normal",
- "owner": "beta", "milestone": "M1", "parent": "TD-1", "labels": ["ui", "fast"],
+ "assignee": "beta", "milestone": "M1", "parent": "TD-1", "labels": ["ui", "fast"],
  "updated": "2026-12-07T16:04:41Z", "summary": "Ask @beta and @gamma.", "next": "wait for answer",
  "needs_you": true, "open_questions": 4, "created": "2026-12-07T16:04:13Z",
  "body": "Ask @beta and @gamma.",
@@ -678,7 +678,7 @@ Applies the whole queue as the person, then empties it. The body is ignored but 
 {"applied": ["d1", "d2", "d3", "d4"], "skipped": [], "time": "2026-12-07T16:05:03Z", "warnings": []}
 ```
 
-A `priority` item adds a `change` note `priority <old> -> <new>`. An `answer` or `note` item adds a note of that kind. Items are routed, with `batch` set, to mentioned names, to the author of an answered question, and to the card owner when the card is `active` (Addressees in docs/format.md section 7).
+A `priority` item adds a `change` note `priority <old> -> <new>`. An `answer` or `note` item adds a note of that kind. Items are routed, with `batch` set, to mentioned names, to the author of an answered question, and to the card assignee when the card is `active` (Addressees in docs/format.md section 7).
 
 Errors:
 
@@ -728,7 +728,7 @@ One record per line.
 
 Replaces the whole list of saved views. There is no GET for views; they are in `GET /api/board` under `views`.
 
-**View**: `{"name": string, "filters": object}`. `filters` keys: `milestone`, `type`, `owner`, `label`, `text`, `epic`, `group`; every value a string. The rules are in docs/format.md 6a: at most 50 views, names 1 to 40 characters after runs of spaces are collapsed and unique, values at most 200 characters, no control characters in either, `type` a card type or `""`, `group` one of `none`, `epic`, `milestone` or `""`. The page treats a missing key and `""` alike.
+**View**: `{"name": string, "filters": object}`. `filters` keys: `milestone`, `type`, `assignee`, `label`, `text`, `epic`, `group`; every value a string. The rules are in docs/format.md 6a: at most 50 views, names 1 to 40 characters after runs of spaces are collapsed and unique, values at most 200 characters, no control characters in either, `type` a card type or `""`, `group` one of `none`, `epic`, `milestone` or `""`. The page treats a missing key and `""` alike.
 
 Request body: `{"views": [View, ...]}`. `{"views": []}` deletes every view. The content type, body and size rules of 2.1 apply.
 
@@ -749,7 +749,7 @@ Errors are 400 with the usual one-line body, and nothing is written:
 | A view that is not an object, or lacks a key | `view 2: missing key 'filters'` |
 | A view key other than `name` and `filters` | `view 1: unknown key 'color': use name, filters` |
 | Bad name | `view 1: name must be 1 to 40 characters`, `view 1: name must be one line without control characters`, `view 3: name 'Bugs' is used by view 1` |
-| Bad filters | `view 1: unknown filter 'state': use milestone, type, owner, label, text, epic, group`, `view 1: filter owner must be a string`, `view 1: filter text must be one line without control characters`, `view 2: invalid group 'owner': use none, epic, milestone or an empty string` |
+| Bad filters | `view 1: unknown filter 'state': use milestone, type, assignee, label, text, epic, group`, `view 1: filter assignee must be a string`, `view 1: filter text must be one line without control characters`, `view 2: invalid group 'assignee': use none, epic, milestone or an empty string` |
 
 The body must be a JSON object (400 `request body must be a JSON object`); a body over the size cap is 413; a wrong content type is 415. A board lock held for more than 10 seconds gives 500 `board is locked by another tackdown process`.
 
@@ -827,7 +827,7 @@ When none is found it raises `BoardError`. `cwd` defaults to the current directo
 
 ### 3.2 Board methods
 
-Choice arguments (`state`, `type`, `priority`, `kind`, names) are matched without regard to case and returned in canonical form. A bad value raises `BadRequest` and names the accepted values. Methods that write take the board lock, wait up to 10 seconds for it, and write each file atomically. `actor` is matched against the person and the agents in `board.md`. A valid name that is not there (1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit, not `none` or `all`) is appended to `agents`, lower-cased, under the board lock, and the call proceeds; with `commit: auto` that change is committed on its own as `tackdown: agent <name> joined`, and a failed commit adds a warning to the result of a write or `ack`. This happens in `add`, `edit`, `note`, `ack`, `status` with an `actor`, `list` with `mine` and `wait_for_inbox`; `list` without `mine` does not use `actor`. An invalid name raises `BadRequest` naming the rule. `owner` and the `owner` filter still need a known name.
+Choice arguments (`state`, `type`, `priority`, `kind`, names) are matched without regard to case and returned in canonical form. A bad value raises `BadRequest` and names the accepted values. Methods that write take the board lock, wait up to 10 seconds for it, and write each file atomically. `actor` is matched against the person and the agents in `board.md`. A valid name that is not there (1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit, not `none` or `all`) is appended to `agents`, lower-cased, under the board lock, and the call proceeds; with `commit: auto` that change is committed on its own as `tackdown: agent <name> joined`, and a failed commit adds a warning to the result of a write or `ack`. This happens in `add`, `edit`, `note`, `ack`, `status` with an `actor`, `list` with `mine` and `wait_for_inbox`; `list` without `mine` does not use `actor`. An invalid name raises `BadRequest` naming the rule. `assignee` and the `assignee` filter still need a known name.
 
 | Method | Returns |
 |---|---|
@@ -835,10 +835,10 @@ Choice arguments (`state`, `type`, `priority`, `kind`, names) are matched withou
 | `Board.show(card_id)` | `Card` |
 | `Board.needs_human(card, config=None)` | `bool` |
 | `Board.status(actor=None, *, config=None, loaded=None)` | `Status` |
-| `Board.list(*, state=None, type=None, owner=None, milestone=None, parent=None, label=None, mine=False, offset=0, count=30, actor=None)` | `CardPage` |
+| `Board.list(*, state=None, type=None, assignee=None, milestone=None, parent=None, label=None, mine=False, offset=0, count=30, actor=None)` | `CardPage` |
 | `Board.check()` | `list[Problem]` |
-| `Board.add(title, type="task", *, body="", milestone=None, parent=None, priority="normal", owner=None, prefix=None, links=None, actor)` | `Result` |
-| `Board.edit(card_id, *, state=None, title=None, priority=None, owner=None, milestone=None, parent=None, labels=None, links=None, next=None, body=None, note=None, actor)` | `Result` |
+| `Board.add(title, type="task", *, body="", milestone=None, parent=None, priority="normal", assignee=None, prefix=None, links=None, actor)` | `Result` |
+| `Board.edit(card_id, *, state=None, title=None, priority=None, assignee=None, milestone=None, parent=None, labels=None, links=None, next=None, body=None, note=None, actor)` | `Result` |
 | `Board.note(card_id, text, *, kind="note", to=None, actor)` | `Result` |
 | `Board.ack(items, *, actor)` | `AckResult` |
 | `Board.wait_for_inbox(actor, seconds)` | `bool` |
@@ -849,7 +849,7 @@ Choice arguments (`state`, `type`, `priority`, `kind`, names) are matched withou
 
 **`show(card_id)`**: reads one card. `card_id` is case-insensitive. Raises `NotFound` for an unknown card, `BadRequest` for a malformed id.
 
-**`needs_human(card, config=None)`**: `True` when an open question on the card is addressed to the person, by the addressee rules of docs/format.md section 7 applied to the card's current state and owner, so it follows later state and owner changes (see Needs you there). A question is addressed to the names it mentions and to the owner of an `active` card; when that reaches nobody it goes to the person, or, when the person wrote it, to the card owner and then the default agent (`default_owner`, else the first agent).
+**`needs_human(card, config=None)`**: `True` when an open question on the card is addressed to the person, by the addressee rules of docs/format.md section 7 applied to the card's current state and assignee, so it follows later state and assignee changes (see Needs you there). A question is addressed to the names it mentions and to the assignee of an `active` card; when that reaches nobody it goes to the person, or, when the person wrote it, to the card assignee and then the default agent (`default_agent`, else the first agent).
 
 **`status(actor=None)`**: `actor` selects the inbox and sets `Status.you` to the stored name; with `None`, `Status.inbox` and `Status.you` are `None`. `config` and `loaded` (the pair returned by `store.read_cards()`) let a caller that has them already skip the read. Unreadable files are listed in `Status.problems`, not raised.
 
@@ -859,13 +859,13 @@ Choice arguments (`state`, `type`, `priority`, `kind`, names) are matched withou
 
 **`add(...)`**: creates a card in state `todo`. The id is the prefix (default: the board prefix, upper-cased) and the next free number. `parent` must be an epic, and an epic cannot have a parent. Mentions in `body` notify nobody and give no warning. `links` is a list of strings checked by the rules of docs/format.md 5.4: an invalid entry raises `BadRequest`, repeats are dropped, and each path that does not exist adds a warning to `Result.warnings`.
 
-**`edit(...)`**: changes the fields that are not `None`; at least one of `state, title, priority, owner, milestone, parent, labels, links, next, body, note` is required, otherwise `BadRequest`.
+**`edit(...)`**: changes the fields that are not `None`; at least one of `state, title, priority, assignee, milestone, parent, labels, links, next, body, note` is required, otherwise `BadRequest`.
 
-- `owner`, `milestone` and `parent` accept `"none"` to clear. `next` accepts `"none"` to clear. `labels` and `links` are lists of strings; `[]` clears. `links` is checked as in `add`.
+- `assignee`, `milestone` and `parent` accept `"none"` to clear. `next` accepts `"none"` to clear. `labels` and `links` are lists of strings; `[]` clears. `links` is checked as in `add`.
 - Moving to `blocked` needs `note`.
-- Moving to `active` sets the owner to `actor` when the card has no owner and `owner` is not given.
-- A change of owner appends a `change` note `owner <old> -> <new>`. A state change by an `actor` who is not the card's owner (after the edit), on a card that has an owner, appends a `change` note `state <old> -> <new>`, written before the owner note.
-- Every note the edit writes is routed by the addressee rules of docs/format.md section 7: its mentions, the card owner when the card is `active` before or after the edit, and, when the owner changes, the new owner and (if the card was `active`) the previous owner. An edit that writes no note notifies nobody.
+- Moving to `active` sets the assignee to `actor` when the card has no assignee and `assignee` is not given.
+- A change of assignee appends a `change` note `assignee <old> -> <new>`. A state change by an `actor` who is not the card's assignee (after the edit), on a card that has an assignee, appends a `change` note `state <old> -> <new>`, written before the owner note.
+- Every note the edit writes is routed by the addressee rules of docs/format.md section 7: its mentions, the card assignee when the card is `active` before or after the edit, and, when the assignee changes, the new assignee and (if the card was `active`) the previous owner. An edit that writes no note notifies nobody.
 - Mentions in `body` and `next` notify nobody, and near-miss `@name` warnings are given only for `note`.
 - `note` appends a `note` written by `actor`.
 
@@ -923,6 +923,7 @@ Defined in `tackdown.model` and exported from `tackdown`. The fields of `Card`, 
 | Class | Field | Type | Meaning |
 |---|---|---|---|
 | `Card` | `summary` (property) | `str` | First paragraph of `body`. |
+| | `owner` (property) | `str` or `None` | Deprecated former name of `assignee`, read-only; reading it gives a `DeprecationWarning`. |
 | | `open_questions()` | `list[Note]` | Questions without an answer. |
 | | `next_note_id()` | `str` | The next free note id, like `n4`. |
 | `InboxItem` | `id`, `time`, `sender`, `summary` | `str` | As 1.1. |
@@ -931,8 +932,8 @@ Defined in `tackdown.model` and exported from `tackdown`. The fields of `Card`, 
 | | `note` (property) | `str` | Note id part of `id`. |
 | `BoardConfig` | `name`, `prefix`, `human` | `str` | As `board.md`. |
 | | `agents` | `list[str]` | Default `[]`. |
-| | `default_owner` | `str` or `None` | `None` when not set in `board.md`. |
-| | `default_agent` (property) | `str` or `None` | `default_owner`, else the first agent, else `None`. |
+| | `default_agent` | `str` or `None` | `None` when not set in `board.md`. |
+| | `effective_default_agent` (property) | `str` or `None` | `default_agent`, else the first agent, else `None`. |
 | | `commit` | `str` | `off` or `auto`. Default `off`. |
 | | `summary` | `str` | Default `""`. |
 | | `extra` | `dict` | Unknown keys. |

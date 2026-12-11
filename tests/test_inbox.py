@@ -24,7 +24,7 @@ def test_question_without_mention_goes_to_human(board):
 
 
 def test_human_question_without_mention_goes_to_owner_or_default(board):
-    a = board.add("a", owner="beta", actor="claude").card
+    a = board.add("a", assignee="beta", actor="claude").card
     b = board.add("b", actor="claude").card
     board.note(a.id, "Why?", kind="question", actor="user")
     board.note(b.id, "Why?", kind="question", actor="user")
@@ -40,12 +40,12 @@ def test_answer_notifies_asker_and_clears_answerers_item(board):
 
 
 def test_owner_change_writes_change_note_and_notifies_the_new_owner_only(board):
-    c = board.add("x", owner="alpha", actor="claude").card
-    r = board.edit(c.id, owner="beta", actor="claude")
-    assert (r.card.notes[-1].kind, r.card.notes[-1].text) == ("change", "owner alpha -> beta")
+    c = board.add("x", assignee="alpha", actor="claude").card
+    r = board.edit(c.id, assignee="beta", actor="claude")
+    assert (r.card.notes[-1].kind, r.card.notes[-1].text) == ("change", "assignee alpha -> beta")
     assert inbox(board, "beta") == [(f"{c.id}#n1", "claude", False)]
     assert inbox(board, "alpha") == []
-    board.edit(c.id, owner="claude", actor="claude")
+    board.edit(c.id, assignee="claude", actor="claude")
     assert inbox(board, "claude") == []
 
 
@@ -79,13 +79,13 @@ def test_summary_is_kind_and_first_line_cut_to_100(board):
     first, second = board.store.read_inbox("alpha")
     assert first.summary == "note: @alpha " + "a" * 93 and len(first.summary) == 6 + 100
     assert second.summary == "question: @alpha short"
-    board.edit(c.id, owner="alpha", actor="user")
-    assert board.store.read_inbox("alpha")[-1].summary == "change: owner none -> alpha"
+    board.edit(c.id, assignee="alpha", actor="user")
+    assert board.store.read_inbox("alpha")[-1].summary == "change: assignee none -> alpha"
 
 
 def test_one_item_per_recipient_per_note(board):
-    c = board.add("x", owner="alpha", actor="claude").card
-    board.edit(c.id, owner="alpha", note="@alpha @alpha hi", actor="claude")
+    c = board.add("x", assignee="alpha", actor="claude").card
+    board.edit(c.id, assignee="alpha", note="@alpha @alpha hi", actor="claude")
     assert inbox(board, "alpha") == [(f"{c.id}#n1", "claude", False)]
 
 
@@ -94,14 +94,14 @@ def test_notify_skips_existing_item_and_marks_batch(board):
     note = board.note(c.id, "hello", actor="claude").note
     config = board.store.read_config()
     card = board.show(c.id)
-    board._write_inboxes(board._plan_routes(config, [Route(card, note, batch=True, new_owner="alpha")]))
-    assert board._plan_routes(config, [Route(card, note, new_owner="alpha")]) == {}
+    board._write_inboxes(board._plan_routes(config, [Route(card, note, batch=True, new_assignee="alpha")]))
+    assert board._plan_routes(config, [Route(card, note, new_assignee="alpha")]) == {}
     assert inbox(board, "alpha") == [(f"{c.id}#n1", "claude", True)]
 
 
 def test_edit_with_owner_and_note_notifies_once_each(board):
-    c = board.add("x", owner="alpha", actor="claude").card
-    board.edit(c.id, owner="beta", note="@beta take it", actor="claude")
+    c = board.add("x", assignee="alpha", actor="claude").card
+    board.edit(c.id, assignee="beta", note="@beta take it", actor="claude")
     assert [i[0] for i in inbox(board, "beta")] == [f"{c.id}#n1", f"{c.id}#n2"]
     assert inbox(board, "alpha") == []
 
@@ -129,7 +129,7 @@ def test_human_question_without_mention_does_not_need_the_human(board):
 
 
 def test_question_addressed_only_to_its_author_uses_the_fallback(board):
-    c = board.add("x", owner="beta", actor="claude").card
+    c = board.add("x", assignee="beta", actor="claude").card
     board.note(c.id, "@alpha which one?", kind="question", actor="alpha")
     assert inbox(board, "user") == [(f"{c.id}#n1", "alpha", False)]
     assert board.needs_human(board.show(c.id)) is True
@@ -137,15 +137,15 @@ def test_question_addressed_only_to_its_author_uses_the_fallback(board):
     assert inbox(board, "beta") == [(f"{c.id}#n2", "user", False)]
 
 
-def test_human_question_on_a_card_the_human_owns_goes_to_default_owner(board):
-    c = board.add("x", owner="user", actor="claude").card
+def test_human_question_on_a_card_the_human_owns_goes_to_default_agent(board):
+    c = board.add("x", assignee="user", actor="claude").card
     board.note(c.id, "Who takes this?", kind="question", actor="user")
     assert inbox(board, "claude") == [(f"{c.id}#n1", "user", False)]
     assert board.needs_human(board.show(c.id)) is False
 
 
-def test_default_owner_question_on_own_card_goes_to_the_human(board):
-    c = board.add("x", owner="claude", actor="claude").card
+def test_default_agent_question_on_own_card_goes_to_the_human(board):
+    c = board.add("x", assignee="claude", actor="claude").card
     board.note(c.id, "@claude ok?", kind="question", actor="claude")
     assert inbox(board, "user") == [(f"{c.id}#n1", "claude", False)]
 
@@ -158,7 +158,7 @@ def test_default_owner_question_on_own_card_goes_to_the_human(board):
     ("alpha", "Why?", "beta"), ("alpha", "Why?", "alpha"), ("user", "Why?", "beta"),
 ])
 def test_needs_human_agrees_with_routing(board, state, author, text, owner):
-    c = board.add("x", owner=owner, actor="claude").card
+    c = board.add("x", assignee=owner, actor="claude").card
     if state == "active":
         board.edit(c.id, state="active", actor=owner or "claude")
     board.note(c.id, text, kind="question", actor=author)
@@ -170,13 +170,13 @@ def test_needs_human_agrees_with_routing(board, state, author, text, owner):
 
 
 def test_note_on_an_inactive_card_does_not_notify_the_owner(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     board.note(c.id, "progress report", actor="claude")
     assert inbox(board, "alpha") == []
 
 
 def test_note_on_an_active_card_notifies_the_owner_but_not_the_author(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     board.edit(c.id, state="active", actor="alpha")
     board.note(c.id, "progress report", actor="claude")
     board.note(c.id, "my own note", actor="alpha")
@@ -188,7 +188,7 @@ def test_note_on_an_active_card_notifies_the_owner_but_not_the_author(board):
     ("todo", "verify", False), ("blocked", "todo", False),
 ])
 def test_edit_note_reaches_the_owner_when_active_before_or_after(board, before, after, notified):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     if before != "todo":
         board.edit(c.id, state=before, note="setup", actor="alpha")
     seen = len(board.show(c.id).notes)
@@ -201,7 +201,7 @@ def test_edit_note_reaches_the_owner_when_active_before_or_after(board, before, 
 
 @pytest.mark.parametrize("after", ["verify", "todo", "done"])
 def test_state_change_by_another_on_an_active_card_writes_a_change_note_for_the_owner(board, after):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     board.edit(c.id, state="active", actor="alpha")
     card = board.edit(c.id, state=after, actor="beta").card
     assert [(n.kind, n.author, n.text) for n in card.notes] == [("change", "beta", f"state active -> {after}")]
@@ -210,20 +210,20 @@ def test_state_change_by_another_on_an_active_card_writes_a_change_note_for_the_
 
 
 def test_state_change_by_another_into_active_notifies_the_owner(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     board.edit(c.id, state="active", actor="beta")
     assert inbox(board, "alpha") == [(f"{c.id}#n1", "beta", False)]
 
 
 def test_state_change_by_another_between_inactive_states_is_recorded_but_notifies_nobody(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     card = board.edit(c.id, state="verify", actor="beta").card
     assert [(n.kind, n.text) for n in card.notes] == [("change", "state todo -> verify")]
     assert inbox(board, "alpha") == []
 
 
 def test_owner_changing_their_own_active_card_writes_no_note(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     board.edit(c.id, state="active", actor="alpha")
     board.edit(c.id, state="verify", actor="alpha")
     board.edit(c.id, priority="high", actor="beta")
@@ -233,7 +233,7 @@ def test_owner_changing_their_own_active_card_writes_no_note(board):
 def test_taking_an_unowned_card_by_starting_it_writes_no_note(board):
     c = board.add("x", actor="claude").card
     card = board.edit(c.id, state="active", actor="alpha").card
-    assert card.owner == "alpha" and card.notes == []
+    assert card.assignee == "alpha" and card.notes == []
 
 
 def test_state_change_on_an_unowned_card_writes_no_change_note(board):
@@ -242,7 +242,7 @@ def test_state_change_on_an_unowned_card_writes_no_change_note(board):
 
 
 def test_edit_without_state_change_on_an_active_card_creates_no_item(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     board.edit(c.id, state="active", actor="alpha")
     board.edit(c.id, title="renamed", labels=["ui"], next="ship", actor="beta")
     board.edit(c.id, state="active", actor="beta")
@@ -259,34 +259,34 @@ def test_mention_in_an_edited_body_or_next_creates_no_item_and_no_warning(board)
 
 
 def test_owner_change_on_an_active_card_notifies_the_new_and_the_previous_owner(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     board.edit(c.id, state="active", actor="alpha")
-    board.edit(c.id, owner="beta", actor="claude")
+    board.edit(c.id, assignee="beta", actor="claude")
     assert inbox(board, "beta") == [(f"{c.id}#n1", "claude", False)]
     assert inbox(board, "alpha") == [(f"{c.id}#n1", "claude", False)]
 
 
 def test_owner_change_and_stop_by_another_notifies_previous_owner_of_both(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     board.edit(c.id, state="active", actor="alpha")
-    card = board.edit(c.id, owner="beta", state="todo", actor="claude").card
+    card = board.edit(c.id, assignee="beta", state="todo", actor="claude").card
     assert [(n.kind, n.text) for n in card.notes] == [("change", "state active -> todo"),
-                                                      ("change", "owner alpha -> beta")]
+                                                      ("change", "assignee alpha -> beta")]
     assert [i[0] for i in inbox(board, "alpha")] == [f"{c.id}#n1", f"{c.id}#n2"]
     assert [i[0] for i in inbox(board, "beta")] == [f"{c.id}#n1", f"{c.id}#n2"]
 
 
 def test_taking_an_active_card_tells_the_previous_owner_only(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     board.edit(c.id, state="active", actor="alpha")
-    board.edit(c.id, owner="beta", state="verify", actor="beta")
+    board.edit(c.id, assignee="beta", state="verify", actor="beta")
     assert [n.kind for n in board.show(c.id).notes] == ["change"]
     assert inbox(board, "alpha") == [(f"{c.id}#n1", "beta", False)] and inbox(board, "beta") == []
 
 
 def test_owner_change_on_an_inactive_card_does_not_notify_the_previous_owner(board):
-    c = board.add("x", owner="alpha", actor="claude").card
-    board.edit(c.id, owner="beta", state="active", actor="claude")
+    c = board.add("x", assignee="alpha", actor="claude").card
+    board.edit(c.id, assignee="beta", state="active", actor="claude")
     assert inbox(board, "alpha") == []
 
 
@@ -294,7 +294,7 @@ def test_owner_change_on_an_inactive_card_does_not_notify_the_previous_owner(boa
 
 
 def test_needs_you_drift_question_to_human_then_card_becomes_active(board):
-    c = board.add("x", owner="beta", actor="claude").card
+    c = board.add("x", assignee="beta", actor="claude").card
     board.note(c.id, "Which?", kind="question", actor="alpha")
     assert inbox(board, "user") == [(f"{c.id}#n1", "alpha", False)]
     assert board.needs_human(board.show(c.id)) is True
@@ -304,7 +304,7 @@ def test_needs_you_drift_question_to_human_then_card_becomes_active(board):
 
 
 def test_needs_you_drift_question_to_owner_then_card_leaves_active(board):
-    c = board.add("x", owner="beta", actor="claude").card
+    c = board.add("x", assignee="beta", actor="claude").card
     board.edit(c.id, state="active", actor="beta")
     board.note(c.id, "Which?", kind="question", actor="alpha")
     assert inbox(board, "user") == [] and board.needs_human(board.show(c.id)) is False
@@ -314,7 +314,7 @@ def test_needs_you_drift_question_to_owner_then_card_leaves_active(board):
 
 
 def test_question_on_an_active_card_goes_to_its_owner_not_the_human(board):
-    c = board.add("x", owner="beta", actor="claude").card
+    c = board.add("x", assignee="beta", actor="claude").card
     board.edit(c.id, state="active", actor="beta")
     board.note(c.id, "Which?", kind="question", actor="alpha")
     assert inbox(board, "beta") == [(f"{c.id}#n1", "alpha", False)]
@@ -323,7 +323,7 @@ def test_question_on_an_active_card_goes_to_its_owner_not_the_human(board):
 
 
 def test_owner_question_on_own_active_card_goes_to_the_human(board):
-    c = board.add("x", owner="beta", actor="claude").card
+    c = board.add("x", assignee="beta", actor="claude").card
     board.edit(c.id, state="active", actor="beta")
     board.note(c.id, "Which?", kind="question", actor="beta")
     assert inbox(board, "user") == [(f"{c.id}#n1", "beta", False)]
@@ -340,7 +340,7 @@ def test_plain_note_reaching_nobody_creates_no_item(board):
 
 
 def test_unreadable_inbox_stops_the_note_before_any_write(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     board.edit(c.id, state="active", actor="alpha")
     (board.store.root / "inbox" / "alpha.md").write_text("garbage\n")
     before = (board.store.root / "cards" / f"{c.id}.md").read_text()

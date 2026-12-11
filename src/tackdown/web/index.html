@@ -228,7 +228,7 @@ textarea { width: 100%; resize: vertical; min-height: 4.5em; }
 .ctitle, .md, .card-meta, .items .sum, .ov-head h2 { overflow-wrap: anywhere; }
 .ctitle:hover { text-decoration: underline; text-underline-offset: 2px; }
 .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--muted); }
-.card-meta .owner { margin-left: auto; }
+.card-meta .assignee { margin-left: auto; }
 .prio-urgent { color: var(--err); font-weight: 700; }
 .prio-high { color: var(--attn); font-weight: 600; }
 .mark { padding: 0 6px; border-radius: 9px; font-weight: 600; font-size: 11.5px; }
@@ -381,7 +381,7 @@ dialog.overlay::backdrop { background: rgba(12, 18, 28, .45); }
       <label>Milestone <select id="f-ms"></select></label>
       <label>Epic <select id="f-epic"></select></label>
       <label>Type <select id="f-type"></select></label>
-      <label>Owner <select id="f-owner"></select></label>
+      <label>Assignee <select id="f-assignee"></select></label>
       <label>Label <select id="f-label"></select></label>
       <label>Search <input type="search" id="f-q" placeholder="id, title, text"></label>
       <label>Group by <select id="f-group"><option value="none">None</option><option value="epic">Epic</option><option value="milestone">Milestone</option></select></label>
@@ -444,7 +444,7 @@ const DONE_LIMIT = 10;
 const POLL_MS = 2000;
 const GROUPS = ["none", "epic", "milestone"];
 const TYPE_PLURAL = {feature: "Features", bug: "Bugs", task: "Tasks"};
-const VIEW_KEYS = {milestone: "ms", type: "type", owner: "owner", label: "label", text: "q", epic: "epic"};
+const VIEW_KEYS = {milestone: "ms", type: "type", assignee: "assignee", label: "label", text: "q", epic: "epic"};
 const MAX_SHOW_BYTES = 200000;
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
 
@@ -724,7 +724,7 @@ async function poll() {
 }
 function setConnected(ok) { $("offline").classList.toggle("hidden", ok); }
 
-/* ---- routing: #board?ms=M1&type=bug&owner=x&label=y&q=text&epic=TD-3 ---- */
+/* ---- routing: #board?ms=M1&type=bug&assignee=x&label=y&q=text&epic=TD-3 ---- */
 
 function route() {
   const raw = location.hash.slice(1);
@@ -736,11 +736,12 @@ function route() {
 function filters() {
   const p = route().params;
   const get = (k) => p.get(k) || "";
-  return {ms: get("ms"), type: get("type"), owner: get("owner"), label: get("label"), q: get("q"), epic: get("epic")};
+  return {ms: get("ms"), type: get("type"), assignee: get("assignee") || get("owner"), label: get("label"), q: get("q"), epic: get("epic")};
 }
 function setFilter(name, value) {
   const p = route().params;
   if (value) p.set(name, value); else p.delete(name);
+  if (name === "assignee") p.delete("owner");             // the former name of the parameter
   const query = p.toString();
   history.replaceState(null, "", "#board" + (query ? "?" + query : ""));
   render();
@@ -749,11 +750,11 @@ function matches(c, f, terms) {
   if (c.type === "epic") return false;
   if (f.ms && (f.ms === "-" ? !!c.milestone : c.milestone !== f.ms)) return false;
   if (f.type && c.type !== f.type) return false;
-  if (f.owner && (f.owner === "-" ? !!c.owner : c.owner !== f.owner)) return false;
+  if (f.assignee && (f.assignee === "-" ? !!c.assignee : c.assignee !== f.assignee)) return false;
   if (f.label && !c.labels.includes(f.label)) return false;
   if (f.epic && (f.epic === "-" ? !!c.parent : c.parent !== f.epic)) return false;
   if (terms.length) {
-    const hay = [c.id, c.title, c.summary, c.next, c.owner || "", c.labels.join(" ")].join("\n").toLowerCase();
+    const hay = [c.id, c.title, c.summary, c.next, c.assignee || "", c.labels.join(" ")].join("\n").toLowerCase();
     if (!terms.every((t) => hay.includes(t))) return false;
   }
   return true;
@@ -868,7 +869,7 @@ function renderBoard() {
   fillSelect($("f-epic"), [["", "All"], ...allEpics().map((e) => [e.id, shorten(e.id + " " + e.title, 44)]), ["-", "No epic"]], f.epic);
   fillSelect($("f-type"), [["", "All"], ...COLUMN_TYPES.map((t) => [t, t])], f.type);
   const people = [d.board.human, ...d.board.agents];
-  fillSelect($("f-owner"), [["", "All"], ...people.map((p) => [p, p]), ["-", "Unowned"]], f.owner);
+  fillSelect($("f-assignee"), [["", "All"], ...people.map((p) => [p, p]), ["-", "Unassigned"]], f.assignee);
   const labels = [...new Set(d.cards.flatMap((c) => c.labels))].sort();
   fillSelect($("f-label"), [["", "All"], ...labels.map((l) => [l, l])], f.label);
   $("f-group").value = S.group;
@@ -1227,7 +1228,7 @@ function cardEl(c, pend) {
       h("span", {class: "prio-" + c.priority, text: PRIO_MARK[c.priority] || c.priority, title: "priority " + c.priority}),
       c.needs_you ? h("span", {class: "mark you", title: "Open question for you", text: "? needs you"}) : null,
       pend.has(c.id) ? h("span", {class: "mark pend", title: "Has queued actions", text: "pending"}) : null,
-      h("span", {class: "owner", text: c.owner || "unowned"})));
+      h("span", {class: "assignee", text: c.assignee || "unassigned"})));
   if (open) {
     const more = h("div", {class: "card-more"});
     more.append(c.summary ? md(c.summary) : h("div", {class: "muted", text: "No description."}));
@@ -1502,7 +1503,7 @@ function renderOverlay(c) {
   const facts = h("dl", {class: "facts"});
   const fact = (k, ...v) => facts.append(h("dt", {text: k}), h("dd", null, ...v));
   fact("Priority", h("span", {class: "prio-" + c.priority, text: c.priority}));
-  fact("Owner", c.owner || "unowned");
+  fact("Assignee", c.assignee || "unassigned");
   const ms = S.data && S.data.milestones.find((m) => m.id === c.milestone);
   fact("Milestone", c.milestone ? (ms ? milestoneLabel(ms) : c.milestone) : "none");
   if (c.parent) {
@@ -1647,7 +1648,7 @@ async function queue(body, field, button) {
 
 $("f-ms").addEventListener("change", (e) => setFilter("ms", e.target.value));
 $("f-type").addEventListener("change", (e) => setFilter("type", e.target.value));
-$("f-owner").addEventListener("change", (e) => setFilter("owner", e.target.value));
+$("f-assignee").addEventListener("change", (e) => setFilter("assignee", e.target.value));
 $("f-label").addEventListener("change", (e) => setFilter("label", e.target.value));
 $("f-epic").addEventListener("change", (e) => setFilter("epic", e.target.value));
 $("f-group").addEventListener("change", (e) => { setGroup(e.target.value); render(); });

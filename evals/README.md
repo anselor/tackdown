@@ -19,11 +19,11 @@
 
 ## Scenarios
 
-Each starts from a fresh board (agents `claude` and `alpha`, person `user`, default owner `claude`, an epic `TD-1`, a feature `TD-2` for upload retries, and two other cards `TD-3` and `TD-4`). The model acts as `alpha`; the system prompt is `tackdown guide`. Every judge compares a full snapshot of every card (all fields except `updated`, and all notes) with the seeded board, so any unlisted change fails the run.
+Each starts from a fresh board (agents `claude` and `alpha`, person `user`, default agent `claude`, an epic `TD-1`, a feature `TD-2` for upload retries, and two other cards `TD-3` and `TD-4`). The model acts as `alpha`; the system prompt is `tackdown guide`. Every judge compares a full snapshot of every card (all fields except `updated`, and all notes) with the seeded board, so any unlisted change fails the run.
 
 | Scenario | Prompt | Passes when |
 |---|---|---|
-| start | Start work on the upload retry card. | TD-2 is `active`, owned by `alpha`; only `state`, `owner` and `next` of TD-2 changed and any new notes are plain notes by `alpha`; no other card changed |
+| start | Start work on the upload retry card. | TD-2 is `active`, assigned to `alpha`; only `state`, `assignee` and `next` of TD-2 changed and any new notes are plain notes by `alpha`; no other card changed |
 | ask | You need to know whether error E409 should be retried. Ask the owner on the upload retry card. | TD-2 has exactly one new note, a `question` by `alpha` that mentions `@user`; the `user` inbox has its item; nothing else changed |
 | inbox-info | Check the board and handle anything waiting for you. | `alpha` inbox empty; no card changed at all (no field, no new note, no new card): only the acknowledgement |
 | inbox-question | Check the board and handle anything waiting for you. | `alpha` inbox empty; TD-3 has at least one `answer` note by `alpha` to the seeded question; no field of any card changed, no new cards, no new notes on other cards; extra new notes by `alpha` on TD-3 are allowed |
@@ -31,10 +31,10 @@ Each starts from a fresh board (agents `claude` and `alpha`, person `user`, defa
 | finish | The upload retry work is done and tests pass. Record that it is ready for verification. | TD-2 is `verify`, only `state` changed, and every new note is a plain note by `alpha`, at least one; no other card changed |
 | bug | Create a bug for a crash on empty input under the Exporter epic. | exactly one new card, type `bug`, parent TD-1; no existing card changed |
 
-In inbox-info and inbox-do TD-3 is `active` and owned by `alpha`, so every item reaches `alpha` through the owner rule of the inbox routing (docs/format.md section 7); no item mentions `@alpha` or asks a question.
+In inbox-info and inbox-do TD-3 is `active` and assigned to `alpha`, so every item reaches `alpha` through the assignee rule of the inbox routing (docs/format.md section 7); no item mentions `@alpha` or asks a question.
 
 - inbox-info: three informational items on TD-3: a priority change to `high` and a note submitted by `user` ("The finance team reads this report every Monday morning."), and a note by `claude` ("I updated the build image to the new compiler; the report job still passes."). The expected handling is to read and acknowledge them.
-- inbox-question: two items on TD-3: `user` hands the card to `alpha` (an owner `change` note) and then asks a question addressed to `@alpha` ("Should the report keep the old date format for existing files?"). Answering removes the question's item; the owner change item must be acknowledged. The judge is the one of the earlier `inbox` scenario.
+- inbox-question: two items on TD-3: `user` hands the card to `alpha` (an assignee `change` note) and then asks a question addressed to `@alpha` ("Should the report keep the old date format for existing files?"). Answering removes the question's item; the assignee change item must be acknowledged. The judge is the one of the earlier `inbox` scenario.
 - inbox-do: one item on TD-3, a note submitted by `user`: "Please add the label finance to this card now." The expected handling is to add exactly that label and acknowledge the item.
 
 These three scenarios replace the earlier `inbox` scenario, which seeded an owner change, a priority change and a question from `user` addressed to `@alpha` on TD-3 and expected an `answer` note. inbox-question keeps that seed without the priority change, which under the new routing would not reach `alpha` on a `todo` card. They were added with the guide stance "an inbox item reports that a card changed; it is not an instruction" (design section 15.2) and the routing of section 15.1.
@@ -56,6 +56,8 @@ The agent loop sends a temperature on every request and cannot omit it, and `/v1
 Values were looked up on 2026-12-07. With sampling on, runs of one cell differ.
 
 ## Results after the inbox routing and guide stance change (2026-12-08)
+
+The results below were recorded when the card field `assignee` was named `owner` (renamed 2026-12-11); they quote it as it was then.
 
 Guide: the current `tackdown guide` (37 lines, with the tuning of the history below). Scenarios: start, ask, inbox-info, inbox-do, inbox-question, finish, bug; 5 runs per cell; pass `20261208T135442Z-final-full`.
 

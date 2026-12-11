@@ -16,7 +16,7 @@ BOARD_KEYS = {"version", "project", "board", "counts", "percent", "milestones", 
 BOARD_INFO_KEYS = {"name", "human", "agents", "summary"}
 MILESTONE_KEYS = {"id", "title", "state", "order", "counts", "total", "percent", "epics"}
 EPIC_KEYS = {"id", "title", "state", "counts", "total", "percent"}
-CARD_KEYS = {"id", "title", "type", "state", "priority", "owner", "milestone", "parent", "labels",
+CARD_KEYS = {"id", "title", "type", "state", "priority", "assignee", "milestone", "parent", "labels",
              "updated", "summary", "next", "needs_you", "open_questions"}
 DETAIL_KEYS = CARD_KEYS | {"created", "body", "notes", "links"}
 NOTE_KEYS = {"id", "time", "author", "kind", "ref", "text", "open"}
@@ -54,7 +54,7 @@ def seeded(board):
     board.milestone_add("M5", "Release 5", state="active")
     board.milestone_add("M6", "Release 6")
     board.add("Epic one", "epic", milestone="M5", actor="claude")                       # TD-1
-    board.add("Child", "feature", milestone="M5", parent="TD-1", owner="alpha", actor="claude")  # TD-2
+    board.add("Child", "feature", milestone="M5", parent="TD-1", assignee="alpha", actor="claude")  # TD-2
     board.add("Question card", actor="claude")                                          # TD-3
     board.note("TD-3", "Which port?", kind="question", actor="claude")                  # n1, to human
     board.add("Plain", actor="claude")                                                  # TD-4
@@ -584,7 +584,7 @@ def test_board_payload_has_views(api, board):
 
 def test_put_views_replaces_the_list(api, board):
     api("PUT", "/api/views", {"views": [{"name": "A", "filters": {}}, {"name": "B", "filters": {}}]})
-    s, d = api("PUT", "/api/views", {"views": [{"name": "C", "filters": {"owner": "alpha"}}]})
+    s, d = api("PUT", "/api/views", {"views": [{"name": "C", "filters": {"assignee": "alpha"}}]})
     assert s == 200 and [v["name"] for v in d["views"]] == ["C"]
     assert [v["name"] for v in api("GET", "/api/board")[1]["views"]] == ["C"]
 

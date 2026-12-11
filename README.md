@@ -85,7 +85,7 @@ On the page you can do three things to a card: change its priority, answer a que
 3. Press **Submit**. Everything is applied in one step.
 4. The agent is told about new items on its next tool call, reads them with `status`, acts on them and acknowledges them.
 
-A note on any card reaches the card's owner, or the first agent that joined the board when the card has none; a note with `@claude` (or any agent's name) reaches that agent instead. An item is a report of what changed, not an order: the agent acts on it only when the text asks for something. `tackdown watch --as NAME` prints one line per new inbox item as it arrives, for an agent or script that runs it in the background.
+A note on any card reaches the card's assignee, or the first agent that joined the board when the card has none; a note with `@claude` (or any agent's name) reaches that agent instead. An item is a report of what changed, not an order: the agent acts on it only when the text asks for something. `tackdown watch --as NAME` prints one line per new inbox item as it arrives, for an agent or script that runs it in the background.
 
 ## More
 

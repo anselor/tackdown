@@ -86,7 +86,7 @@ def _inbox_item(item: InboxItem) -> dict:
 
 def _card_json(card: Card, needs_you: bool) -> dict:
     return {"id": card.id, "title": card.title, "type": card.type, "state": card.state,
-            "priority": card.priority, "owner": card.owner, "milestone": card.milestone,
+            "priority": card.priority, "assignee": card.assignee, "milestone": card.milestone,
             "parent": card.parent, "labels": list(card.labels), "updated": card.updated,
             "summary": card.summary, "next": card.next, "needs_you": needs_you,
             "open_questions": len(card.open_questions())}

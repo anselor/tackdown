@@ -26,16 +26,16 @@ def test_init_creates_layout(store):
 
 def test_init_refuses_existing_board(store):
     with pytest.raises(BadRequest):
-        init_board(store.root, name="x", prefix="X", agents=["a"], default_owner="a")
+        init_board(store.root, name="x", prefix="X", agents=["a"], default_agent="a")
 
 
 def test_init_validates_names(tmp_path):
-    with pytest.raises(BadRequest, match="default_owner"):
-        init_board(tmp_path / "a", name="x", prefix="X", agents=["a"], default_owner="b")
+    with pytest.raises(BadRequest, match="default_agent"):
+        init_board(tmp_path / "a", name="x", prefix="X", agents=["a"], default_agent="b")
     with pytest.raises(BadRequest, match="prefix"):
-        init_board(tmp_path / "b", name="x", prefix="x-1", agents=["a"], default_owner="a")
+        init_board(tmp_path / "b", name="x", prefix="x-1", agents=["a"], default_agent="a")
     with pytest.raises(BadRequest, match="Bad Name"):
-        init_board(tmp_path / "c", name="x", prefix="X", agents=["Bad Name"], default_owner="Bad Name")
+        init_board(tmp_path / "c", name="x", prefix="X", agents=["Bad Name"], default_agent="Bad Name")
 
 
 def test_config_round_trip(store):
@@ -248,7 +248,7 @@ def test_find_board_dir_from_git_worktree_uses_main_checkout(tmp_path):
     git("init", "-q")
     git("config", "user.name", "Test")
     git("config", "user.email", "test@example.com")
-    board = init_board(main / "tackdown", name="T", prefix="TD", agents=["claude"], default_owner="claude")
+    board = init_board(main / "tackdown", name="T", prefix="TD", agents=["claude"], default_agent="claude")
     git("add", "-A")
     git("commit", "-q", "-m", "init")
     git("worktree", "add", "-q", str(wt))

@@ -48,7 +48,7 @@ def test_views_row_controls():
     assert "S.viewError" in row and 'role: "alert"' in row
     # one built-in chip per column card type, not stored
     assert "COLUMN_TYPES.map((t) => ({key: \"type:\" + t" in HTML
-    for key in ("milestone", "type", "owner", "label", "text", "epic"):
+    for key in ("milestone", "type", "assignee", "label", "text", "epic"):
         assert key + ":" in HTML[HTML.index("const VIEW_KEYS"):HTML.index("\n", HTML.index("const VIEW_KEYS"))]
     assert "out.group = S.group" in _function("currentViewFilters")
 

@@ -90,7 +90,7 @@ def test_watch_text_is_cleaned_and_json_is_unchanged(tmp_path):
 
     s = init_board(tmp_path / "proj" / "tackdown", prefix="PR", agents=["claude"])
     board = Board(s.root)
-    card = board.add("x", owner="claude", actor="user").card
+    card = board.add("x", assignee="claude", actor="user").card
     board.note(card.id, "hi \x1b[31mred", actor="user")
     for as_json in (False, True):
         out = io.StringIO()

@@ -18,14 +18,14 @@ def test_check_finds_duplicate_note_ids(board):
 def test_check_finds_an_invalid_board_file(board):
     path = board.store.root / "board.md"
     text = path.read_text(encoding="utf-8")
-    text = text.replace("default_owner: claude", "default_owner: ghost")
+    text = text.replace("default_agent: claude", "default_agent: ghost")
     text = text.replace("prefix: TD", "prefix: td")
     text = text.replace("agents: [claude, alpha, beta]", "agents: [claude, Alpha, none, claude]")
     path.write_text(text, encoding="utf-8")
     found = [p for p in board_problems(board) if p.path == "board.md"]
     messages = " | ".join(p.message for p in found)
     assert all(p.level == "error" for p in found)
-    for needle in ("default_owner 'ghost'", "prefix 'td'", "'Alpha'", "'none'", "'claude' more than once"):
+    for needle in ("default_agent 'ghost'", "prefix 'td'", "'Alpha'", "'none'", "'claude' more than once"):
         assert needle in messages
     assert "board.md" not in messages
 

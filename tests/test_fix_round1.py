@@ -187,7 +187,7 @@ def test_join_commit_holds_only_board_md(tmp_path):
     (lambda b: b.note("PR-999", "x", actor="ghost"), NotFound),
     (lambda b: b.edit("PR-999", priority="high", actor="ghost"), NotFound),
     (lambda b: b.add("x", type="nope", actor="ghost"), BadRequest),
-    (lambda b: b.add("x", owner="stranger", actor="ghost"), BadRequest),
+    (lambda b: b.add("x", assignee="stranger", actor="ghost"), BadRequest),
     (lambda b: b.list(mine=True, actor="ghost", state="bogus"), BadRequest),
     (lambda b: b.note("PR-1", "x", kind="answer", actor="ghost"), BadRequest),
 ])
@@ -201,7 +201,7 @@ def test_failed_operations_register_nothing(tmp_path, call, error):
 
 def test_a_new_name_may_own_the_card_it_creates(tmp_path):
     board = Board(init_board(tmp_path / "proj" / "tackdown").root)
-    assert board.add("x", owner="codex", actor="codex").card.owner == "codex"
+    assert board.add("x", assignee="codex", actor="codex").card.assignee == "codex"
     assert board.store.read_config().agents == ["codex"]
 
 

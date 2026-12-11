@@ -37,17 +37,17 @@ def test_answer_with_unreadable_answerer_inbox_leaves_the_card_unchanged(board):
 
 
 def test_edit_owner_change_with_unreadable_inbox_leaves_the_card_unchanged(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     damage_inbox(board, "beta")
     before = card_text(board, c.id)
     with pytest.raises(BoardError):
-        board.edit(c.id, owner="beta", note="take it", actor="claude")
+        board.edit(c.id, assignee="beta", note="take it", actor="claude")
     assert card_text(board, c.id) == before
     assert board.store.read_inbox("alpha") == []
 
 
 def test_submit_with_unreadable_inbox_writes_nothing_and_keeps_the_draft(board):
-    c = board.add("x", owner="alpha", actor="claude").card
+    c = board.add("x", assignee="alpha", actor="claude").card
     board.edit(c.id, state="active", actor="alpha")
     draft.draft_add(board, c.id, "priority", "high")
     draft.draft_add(board, c.id, "note", "go")

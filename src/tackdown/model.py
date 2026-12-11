@@ -1,5 +1,6 @@
 """Dataclasses for cards, milestones, board configuration and inbox items."""
 
+import warnings
 from dataclasses import dataclass, field
 
 TYPES = ("epic", "feature", "bug", "task")
@@ -15,7 +16,7 @@ class BoardConfig:
     prefix: str
     human: str
     agents: list[str] = field(default_factory=list)
-    default_owner: str | None = None  # None: not set in board.md, and not written
+    default_agent: str | None = None  # None: not set in board.md, and not written
     commit: str = "off"
     summary: str = ""
     extra: dict = field(default_factory=dict)
@@ -28,9 +29,9 @@ class BoardConfig:
         return [self.human] + list(self.agents)
 
     @property
-    def default_agent(self) -> str | None:
-        """`default_owner` when set, else the first agent, else None."""
-        return self.default_owner or (self.agents[0] if self.agents else None)
+    def effective_default_agent(self) -> str | None:
+        """The default agent of design 20.4: `default_agent` when set, else the first agent, else None."""
+        return self.default_agent or (self.agents[0] if self.agents else None)
 
 
 @dataclass
@@ -60,7 +61,7 @@ class Card:
     type: str
     state: str
     priority: str = "normal"
-    owner: str | None = None
+    assignee: str | None = None
     milestone: str | None = None
     parent: str | None = None
     labels: list[str] = field(default_factory=list)
@@ -71,6 +72,12 @@ class Card:
     next: str = ""
     notes: list[Note] = field(default_factory=list)
     extra: dict = field(default_factory=dict)
+
+    @property
+    def owner(self) -> str | None:
+        """Deprecated: the former name of `assignee`. Read-only."""
+        warnings.warn("Card.owner is deprecated: use Card.assignee", DeprecationWarning, stacklevel=2)
+        return self.assignee
 
     @property
     def summary(self) -> str:

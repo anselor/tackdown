@@ -6,9 +6,9 @@ root="$1/orbit"
 mkdir -p "$root"
 td() { tackdown --dir "$root/tackdown" "$@"; }
 as() { local who="$1"; shift; td --as "$who" "$@" >/dev/null; }
-new() { local who="$1"; shift; td --as "$who" add "$@" --owner "$who" | sed -n 's/^Created //p'; }
+new() { local who="$1"; shift; td --as "$who" add "$@" --assignee "$who" | sed -n 's/^Created //p'; }
 
-td init --name "Orbit" --prefix OB --agents claude,codex --default-owner claude >/dev/null
+td init --name "Orbit" --prefix OB --agents claude,codex --default-agent claude >/dev/null
 td milestone add M1 "0.1: first release" --state active --order 10 >/dev/null
 td milestone add M2 "0.2: two-way sync" --state planned --order 20 >/dev/null
 
@@ -35,15 +35,15 @@ o=$(new codex "Ignore file patterns (.orbitignore)" --type feature --milestone M
 
 as claude edit "$a" --state done --note "Chunks of 8 MB; 3 parallel streams. 41 tests pass."
 as claude edit "$d" --state done --note "SHA-256 per chunk, verified by the server."
-as codex edit "$f" --owner codex --state done --note "Shows queue length, current file and speed."
+as codex edit "$f" --assignee codex --state done --note "Shows queue length, current file and speed."
 as claude edit "$i" --state verify --labels config --note "Errors now name the key and the line. Please try a broken config."
 as claude edit "$b" --state active --labels network --next "Add jitter to the backoff, then test against the flaky-network fixture."
 as claude note "$b" "@user Should a 409 from the server be retried, or reported at once?" --kind question
-as codex edit "$c" --owner codex --state active --labels network --next "Reproduce with the interface down for 5 seconds."
-as codex edit "$h" --owner codex --state active
-as codex edit "$g" --owner codex
-as codex edit "$l" --owner codex
-as codex edit "$o" --owner codex
+as codex edit "$c" --assignee codex --state active --labels network --next "Reproduce with the interface down for 5 seconds."
+as codex edit "$h" --assignee codex --state active
+as codex edit "$g" --assignee codex
+as codex edit "$l" --assignee codex
+as codex edit "$o" --assignee codex
 as claude edit "$e" --state blocked --note "Waiting on the server team for the resume token format."
 as claude edit "$k" --state blocked --note "Needs the release signing key."
 as claude note "$j" "Draft is in docs/install.md."

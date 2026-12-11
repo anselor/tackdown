@@ -25,7 +25,7 @@ if importlib.util.find_spec("mcp") is not None:
 
 
 def make_board(parent: Path, name: str = "Demo") -> Path:
-    init_board(parent / "tackdown", name=name, prefix="DM", agents=["claude", "alpha"], default_owner="claude")
+    init_board(parent / "tackdown", name=name, prefix="DM", agents=["claude", "alpha"], default_agent="claude")
     return parent / "tackdown"
 
 

@@ -15,9 +15,9 @@ Run `ack` with the ids, or with `all`, only after you have read the items and an
 
 Operations:
 - `status`: show the board summary and your inbox.
-- `list`: list cards, one line each. Filter with state, type, owner, milestone, parent, label, mine.
+- `list`: list cards, one line each. Filter with state, type, assignee, milestone, parent, label, mine.
 - `show`: show one card and its notes. Pass the card id.
-- `add`: create a card. Pass a title. Set type, body, milestone, parent, priority, owner as needed.
+- `add`: create a card. Pass a title. Set type, body, milestone, parent, priority, assignee as needed.
 - `edit`: change a card. Pass the card id and the fields to change. Add `note` to record why.
 - `note`: add a note to a card. Pass the card id and the text.
 - `ack`: mark inbox items as handled.
@@ -33,5 +33,5 @@ Example: `note` id=TD-17 kind=answer to=n3 text="Yes, include them."
 Set state=blocked only when you cannot continue and wait on something that is not a question, with a note saying what the card waits on.
 An open question to the person already flags the card for them, so asking or answering a question does not change the state.
 Set state=active when you start a card and state=verify or state=done when you finish.
-If the card has no owner, state=active makes you its owner. Set owner only to take a card someone else owns, and only if asked.
+If the card has no assignee, state=active assigns it to you. Set assignee only to take a card assigned to someone else, and only if asked.
 Errors name the accepted values. Fix the argument and call again.
