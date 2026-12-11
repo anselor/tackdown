@@ -400,3 +400,20 @@ def test_core_late_board_then_identity(tmp_path):
     assert core.call("tackdown_status", {}) == (True, NO_IDENTITY_TEXT)
     core.identify("opencode")
     assert core.resolved and core.actor == "opencode" and seen == [tmp_path / "tackdown"]
+
+
+# -- names with digits and dots can be mentioned (follows from the 20.2 name rule) -----------------
+
+from tackdown.mentions import find_mentions, near_misses  # noqa: E402
+
+
+@pytest.mark.parametrize("text, found", [
+    ("ask @gpt-5.1 please", ["gpt-5.1"]), ("@2bot, look", ["2bot"]), ("see @gpt-5.1.", ["gpt-5.1"]),
+    ("@gpt-5.1/x", []), ("@user.name", []), ("@user.", ["user"]), ("@1234 is a number", []),
+])
+def test_names_with_digits_and_dots_are_mentions(text, found):
+    assert find_mentions(text, ["user", "gpt-5.1", "2bot"]) == found
+
+
+def test_number_words_get_no_near_miss_warning():
+    assert near_misses("@2024 and @1bot", ["user", "2bot"]) == [("1bot", "2bot")]

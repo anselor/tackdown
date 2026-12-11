@@ -7,7 +7,8 @@ from collections.abc import Sequence
 
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _INLINE_CODE = re.compile(r"(`+)(?:(?!\1).)+?\1(?!`)", re.DOTALL)
-_CANDIDATE = re.compile(r"(?:^|(?<=[\s(\[{]))@([A-Za-z][A-Za-z0-9_-]*+)(?![/.][A-Za-z])", re.MULTILINE)
+_CANDIDATE = re.compile(r"(?:^|(?<=[\s(\[{]))@([A-Za-z0-9][A-Za-z0-9_-]*+(?:\.[A-Za-z0-9_-]++)*+)(?![/.][A-Za-z0-9])",
+                        re.MULTILINE)
 _MIN_NEAR_MISS_LENGTH = 4
 _MAX_DISTANCE = 2
 
