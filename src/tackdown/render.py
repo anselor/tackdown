@@ -8,6 +8,13 @@ from .board import CardPage, Status
 from .model import STATES, Card, InboxItem
 
 NOTE_LIMIT = 10
+_CONTROLS = {c: " " for c in [*range(0x00, 0x20), 0x7F, *range(0x80, 0xA0)]}
+
+
+def one_line(text: str) -> str:
+    """`text` with every C0 and C1 control character (ESC, CR, LF and tab included) and DEL replaced
+    by a space, so it prints as one line and cannot drive the terminal."""
+    return text.translate(_CONTROLS)
 
 
 def _fields(card: Card, full: bool) -> str:
@@ -20,7 +27,7 @@ def _fields(card: Card, full: bool) -> str:
 
 
 def card_line(card: Card, flagged: Collection[str] = ()) -> str:
-    line = f"{card.id} {_fields(card, False)} | {card.title}"
+    line = f"{card.id} {_fields(card, False)} | {one_line(card.title)}"
     return line + " ?" if card.id in flagged else line
 
 
@@ -31,7 +38,7 @@ def _counts(counts: dict[str, int]) -> str:
 
 def inbox_item_line(item: InboxItem) -> str:
     """One inbox item on one line, as `status` shows an item that is not part of a batch."""
-    return f"{item.id} from {item.sender}, {item.time} | {item.summary}"
+    return one_line(f"{item.id} from {item.sender}, {item.time} | {item.summary}")
 
 
 def render_inbox(items: list[InboxItem]) -> str:
@@ -56,8 +63,8 @@ def _inbox_lines(items: list[InboxItem]) -> list[str]:
         if isinstance(entry, InboxItem):
             lines.append(inbox_item_line(entry))
         else:
-            lines.append(f"From {entry[0]}, submitted {entry[1]}:")
-            lines.extend(f"  {item.id} | {item.summary}" for item in batches[entry])
+            lines.append(one_line(f"From {entry[0]}, submitted {entry[1]}:"))
+            lines.extend("  " + one_line(f"{item.id} | {item.summary}") for item in batches[entry])
     lines.append("Clear handled items with: ack")
     return lines
 
@@ -71,11 +78,11 @@ def render_status(status: Status) -> str:
         m, p = entry.milestone, entry.progress
         lines.append(f"Milestone {m.id} ({m.state}) {p.percent}% of {p.total}: {_counts(p.counts)}")
         for epic, progress in entry.epics:
-            lines.append(f"  Epic {epic.id} {epic.title}: {progress.percent}% of {progress.total}")
+            lines.append(f"  Epic {epic.id} {one_line(epic.title)}: {progress.percent}% of {progress.total}")
     if status.no_milestone:
         lines.append("No milestone")
         for epic, progress in status.no_milestone:
-            lines.append(f"  Epic {epic.id} {epic.title}: {progress.percent}% of {progress.total}")
+            lines.append(f"  Epic {epic.id} {one_line(epic.title)}: {progress.percent}% of {progress.total}")
     if status.problems:
         lines.append(f"Problems ({len(status.problems)}):")
         lines.extend(f"  {problem}" for problem in status.problems)
@@ -114,7 +121,7 @@ def _list_lines(page: CardPage, flagged: Collection[str]) -> list[str]:
 
 
 def render_card(card: Card, all_notes: bool = False, flagged: Collection[str] = ()) -> str:
-    head = f"{card.id} | {card.title}"
+    head = f"{card.id} | {one_line(card.title)}"
     lines = [head + " ?" if card.id in flagged else head, _fields(card, True),
              f"parent={card.parent or 'none'} labels={','.join(card.labels) or 'none'} "
              f"updated={card.updated or 'none'}"]

@@ -24,7 +24,7 @@ from .board import Board
 from .errors import BadRequest, BoardError, TackdownError
 from .model import InboxItem
 from .ops import OPS, run_op
-from .render import inbox_item_line, render_inbox
+from .render import inbox_item_line, one_line, render_inbox
 from .skill import SKILL_MIME_TYPE, SKILL_NAME, SKILL_URI, skill_bytes, skill_entry
 from .store import find_board_dir, name_problem, search_board_dir
 
@@ -208,7 +208,7 @@ def inbox_line(new_ids: Sequence[str]) -> str | None:
     shown = ", ".join(new_ids[:INBOX_LINE_IDS])
     if len(new_ids) > INBOX_LINE_IDS:
         shown += ", ..."
-    return f"Inbox: {len(new_ids)} new ({shown}). Call tackdown_status to read them."
+    return one_line(f"Inbox: {len(new_ids)} new ({shown}). Call tackdown_status to read them.")
 
 
 def channel_params(board_name: str, items: Sequence[InboxItem]) -> dict:
@@ -371,7 +371,8 @@ class McpCore:
 
     def _register(self) -> None:
         """Add a new name to `agents` (design 20.2). Never called while holding `_lock`; bounded by
-        the board's join timeout. When the board cannot be written the next operation tries again."""
+        the board's join timeout. When the board cannot be written the name stays pending and the
+        next tool call tries again."""
         attached = self._attached
         if attached is None or not self._unregistered:
             return
@@ -379,8 +380,12 @@ class McpCore:
         board, actor = attached
         try:
             board._join(actor)
+            registered = any(n.lower() == actor.lower() for n in board.store.read_config().names)
         except Exception as error:
             self.report("registration", error)
+            registered = False
+        if not registered:
+            self._unregistered = True
 
     def resolve(self, roots: Sequence[str] | None = None) -> bool:
         """Search again from the working directory, CLAUDE_PROJECT_DIR and `roots` (URIs) while no board
@@ -418,6 +423,7 @@ class McpCore:
         if attached is None:
             return True, self._failure()
         board, actor = attached
+        self._register()
         is_error, text, data = _call(board, actor, name, arguments)
         if name == STATUS_TOOL:
             if not is_error:

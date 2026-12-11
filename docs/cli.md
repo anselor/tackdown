@@ -112,7 +112,7 @@ tackdown never pushes, pulls or changes branches.
 
 ## Watching the inbox
 
-`tackdown watch --as NAME` reads the inbox of `NAME` every 2 seconds and prints one line to standard output for each item it has not printed before, until it is stopped. Each line is flushed as it is written and is self-contained: `<item id> from <sender>, <time> | <summary>`, the form `status` uses for an item outside a submitted batch, also for items of a batch:
+`tackdown watch --as NAME` reads the inbox of `NAME` every 2 seconds and prints one line to standard output for each item it has not printed before, until it is stopped. Each line is flushed as it is written and is self-contained: `<item id> from <sender>, <time> | <summary>`, the form `status` uses for an item outside a submitted batch, also for items of a batch. Control characters (ESC, CR, LF, tab and the rest of C0 and C1) are printed as spaces; `--json` keeps the text as it is:
 
 ```
 $ tackdown watch --as alpha
