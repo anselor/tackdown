@@ -96,6 +96,7 @@ A note on any card reaches the card's assignee, or the first agent that joined t
 - [docs/api.md](https://github.com/anselor/tackdown/blob/main/docs/api.md): JSON output, the HTTP API and the Python API.
 - [evals/README.md](https://github.com/anselor/tackdown/blob/main/evals/README.md): the acceptance check with self-hosted models and its results.
 - [docs/releasing.md](https://github.com/anselor/tackdown/blob/main/docs/releasing.md): how a release is published.
+- [CHANGELOG.md](https://github.com/anselor/tackdown/blob/main/CHANGELOG.md): changes per version, and which versions can share a board.
 
 tackdown does not sync with GitHub or GitLab issues, has no accounts or authentication (the page binds to localhost), does not merge boards that diverged on different branches, and has no estimates, sprints or custom fields. Tested on Linux; Windows and macOS are untested. The `tackboard` package on PyPI is a different, unrelated project.
 

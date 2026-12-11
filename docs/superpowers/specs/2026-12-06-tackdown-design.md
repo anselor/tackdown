@@ -775,13 +775,14 @@ Decided with the owner. The card field `owner` is renamed `assignee`, so that it
 
 - The front matter key is `assignee`, written in the place `owner` had in the key order.
 - A card file with `owner` and no `assignee` is read with `owner` as `assignee`. The next write of that card writes `assignee` and drops `owner`. There is no migration command, and `tackdown check` does not report a lone `owner`.
+- An `assignee` (or legacy `owner`) value of `none`, in any case, reads as no assignee.
 - A card file with both keys: `assignee` is used, and `tackdown check` gives the warning `both assignee and owner are set: assignee is used, owner is dropped on the next write` on the card's path. The next write drops `owner`.
 
 ### 21.2 board.md
 
 - `default_owner` is renamed `default_agent`; it names the default agent of 20.4.
 - `default_owner` is still read as `default_agent`, and the next write of `board.md` writes `default_agent`. With both keys, `default_agent` is used and `tackdown check` warns on `board.md`: `both default_agent and default_owner are set: default_agent is used, default_owner is dropped on the next write`.
-- `tackdown init` takes `--default-agent`. In the Python API, `BoardConfig.default_agent` is the value in `board.md` and `BoardConfig.effective_default_agent` is the default agent of 20.4 (`default_agent`, else the first agent, else none). `init_board` takes `default_agent=`.
+- `tackdown init` takes `--default-agent`; `--default-owner` is accepted as a hidden alias. In the Python API, `BoardConfig.default_agent` is the value in `board.md` and `BoardConfig.effective_default_agent` is the default agent of 20.4 (`default_agent`, else the first agent, else none). `init_board` takes `default_agent=`.
 
 ### 21.3 Operations
 
@@ -807,7 +808,12 @@ Decided with the owner. The card field `owner` is renamed `assignee`, so that it
 - The two sentences about taking a card are: `If the card has no assignee, state=active assigns it to you. Set assignee only to take a card assigned to someone else, and only if asked.`
 - The operation lines list `assignee` where they listed `owner`. The sentence about the person who owns the board is unchanged. `SKILL.md` has the same text.
 
-### 21.7 Routing and wording
+### 21.7 Versions
+
+- The package version is 0.2.0. 0.2 reads boards written by 0.1.0. A board that 0.2 has written cannot be read by 0.1.0, so every tool that uses the board, including a running page server, must be upgraded together (`tackdown serve --stop`, then start it again). The version-mismatch note of `tackdown serve` names both versions.
+- `CHANGELOG.md` lists the changes of 0.2.0.
+
+### 21.8 Routing and wording
 
 - Inbox routing (15.1, 20.5) is unchanged; "card owner" in its rules reads "card assignee".
 - Words that mean the person who owns the board are not renamed.

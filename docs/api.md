@@ -761,7 +761,7 @@ These paths are not under a project prefix.
 |---|---|---|
 | GET | `/` | 302 to `/p/<name>/` when exactly one project is served. Otherwise 200, an HTML list of the served projects: name (a link), board name, board directory, and cards per state; the checkouts of one project are under one heading, each labelled `<dir> (<branch>)` (`<parent>/<dir>` when directory names are equal). |
 | GET | `/p/<name>` | 301 to `/p/<name>/`, query string kept. |
-| GET | `/api/server` | 200, `{"tackdown": "0.1.0", "pid": 4242, "projects": ["demo", "site"]}`: the package version, the server's process id and the served project names. |
+| GET | `/api/server` | 200, `{"tackdown": "0.2.0", "pid": 4242, "projects": ["demo", "site"]}`: the package version, the server's process id and the served project names. |
 | POST | `/api/server/stop` | 200, `{"stopped": true}`, then the server shuts down. |
 
 `GET /api/server` is the health check. A server is live when it answers with a `tackdown` key and the `pid` recorded in the registry.
@@ -864,8 +864,8 @@ Choice arguments (`state`, `type`, `priority`, `kind`, names) are matched withou
 - `assignee`, `milestone` and `parent` accept `"none"` to clear. `next` accepts `"none"` to clear. `labels` and `links` are lists of strings; `[]` clears. `links` is checked as in `add`.
 - Moving to `blocked` needs `note`.
 - Moving to `active` sets the assignee to `actor` when the card has no assignee and `assignee` is not given.
-- A change of assignee appends a `change` note `assignee <old> -> <new>`. A state change by an `actor` who is not the card's assignee (after the edit), on a card that has an assignee, appends a `change` note `state <old> -> <new>`, written before the owner note.
-- Every note the edit writes is routed by the addressee rules of docs/format.md section 7: its mentions, the card assignee when the card is `active` before or after the edit, and, when the assignee changes, the new assignee and (if the card was `active`) the previous owner. An edit that writes no note notifies nobody.
+- A change of assignee appends a `change` note `assignee <old> -> <new>`. A state change by an `actor` who is not the card's assignee (after the edit), on a card that has an assignee, appends a `change` note `state <old> -> <new>`, written before the assignee note.
+- Every note the edit writes is routed by the addressee rules of docs/format.md section 7: its mentions, the card assignee when the card is `active` before or after the edit, and, when the assignee changes, the new assignee and (if the card was `active`) the previous assignee. An edit that writes no note notifies nobody.
 - Mentions in `body` and `next` notify nobody, and near-miss `@name` warnings are given only for `note`.
 - `note` appends a `note` written by `actor`.
 

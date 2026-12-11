@@ -29,7 +29,7 @@ Inbox (0): nothing to handle.
 - `--name NAME`: the board name. Default: the name of the directory that holds the board directory (`project` above).
 - `--prefix PREFIX`: the card id prefix. Default: derived from the name. Two or more words (split at every character that is not a letter or digit): the first character of each of the first four words; one word: its first two characters; upper-cased. `TD` when the result does not start with an ASCII letter, contains a character other than ASCII letters and digits, or is shorter than two characters. `my-project` gives `MP`, `tackdown` `TA`, `table formatter v2` `TFV`, `2048` `TD`.
 - `--agents A,B`: agent names to list now. Default: none; an agent is added when it first acts (see Identity).
-- `--default-agent NAME`: the default agent, one of `--agents`. Default: not set; the default agent is then the first agent.
+- `--default-agent NAME`: the default agent, one of `--agents`. Default: not set; the default agent is then the first agent. `--default-owner` is accepted as its former name and is not shown in the help.
 - `--human NAME`: the person's name. Default: `user`.
 
 With `--agents`, the `Next:` line names the default agent in place of `NAME`. Output of every operation is compact plain text; `--json` prints the same data as JSON; [api.md](api.md) lists the keys.

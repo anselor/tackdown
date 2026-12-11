@@ -61,6 +61,11 @@ def _renamed(meta: dict, extra: dict, renamed: tuple[str, str]) -> bool:
     return False
 
 
+def _unset_none(value: str | None) -> str | None:
+    """`none` is not a name (it means "clear" in `edit`); a hand-written `none` reads as unset."""
+    return None if value is not None and value.lower() == "none" else value
+
+
 def renamed_key_conflict(item: object) -> tuple[str, str] | None:
     """(current key, former key) when the file that `item` was read from had both keys."""
     return getattr(item, "_renamed_conflict", None)
@@ -118,7 +123,7 @@ def parse_card(text: str, source: str) -> Card:
         type=_choice(meta, "type", TYPES, source),
         state=_choice(meta, "state", STATES, source),
         priority=_choice(meta, "priority", PRIORITIES, source, default="normal"),
-        assignee=_scalar(meta, "assignee", source),
+        assignee=_unset_none(_scalar(meta, "assignee", source)),
         milestone=_scalar(meta, "milestone", source),
         parent=_scalar(meta, "parent", source),
         labels=_list(meta, "labels", source),

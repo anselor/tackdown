@@ -9,7 +9,7 @@ tackdown is published to PyPI as `tackdown`, built with hatchling and uploaded w
 
 ## Release steps
 
-1. Set the new version in `src/tackdown/__init__.py`.
+1. Set the new version in `src/tackdown/__init__.py`. In `CHANGELOG.md`, change the heading `## <version> (unreleased)` to `## <version> (<release date>)`.
 2. Run the tests:
 
    ```

@@ -17,7 +17,12 @@ from tackdown.store import init_board
 
 SRC = str(Path(__file__).resolve().parents[1] / "src")
 INTERVAL = 0.05
-_RUN = ("import sys; import tackdown.watch as w; w.POLL_SECONDS = float(sys.argv[1]); "
+# The watcher sleeps between passes; the first sleep comes after the baseline read, so it creates the
+# file named by TD_TEST_READY to tell the test that items written from now on count as new.
+_RUN = ("import os, sys, time, types; import tackdown.watch as w; w.POLL_SECONDS = float(sys.argv[1]); "
+        "ready = os.environ.get('TD_TEST_READY'); "
+        "w.time = types.SimpleNamespace(**{**vars(time), 'sleep': lambda s: (ready and open(ready, 'a').close(), "
+        "time.sleep(s))}); "
         "from tackdown.cli import main; sys.exit(main(sys.argv[2:]))")
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX signals")
@@ -41,6 +46,8 @@ class Watcher:
         env["PYTHONPATH"] = SRC + os.pathsep + env.get("PYTHONPATH", "")
         if env_agent:
             env["TACKDOWN_AGENT"] = env_agent
+        self.ready = Path(board.store.root).parent / f"watch-ready-{id(self)}"
+        env["TD_TEST_READY"] = str(self.ready)
         self.proc = subprocess.Popen(
             [sys.executable, "-c", _RUN, str(INTERVAL), "--dir", str(board.store.root), "watch", *args],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
@@ -59,6 +66,10 @@ class Watcher:
         return list(self.lines)
 
     def settle(self, passes=6):
+        """Wait until the watcher has taken its baseline (bounded), then a few more passes."""
+        deadline = time.monotonic() + 10
+        while not self.ready.exists() and time.monotonic() < deadline and self.proc.poll() is None:
+            time.sleep(0.01)
         time.sleep(INTERVAL * passes)
 
     def stop(self, sig=signal.SIGTERM):

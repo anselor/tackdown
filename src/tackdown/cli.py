@@ -62,7 +62,9 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--agents", default="", help="Comma-separated agent names. Default: none; "
                                                 "an agent is added when it first acts.")
     p.add_argument("--default-agent", help="Agent that receives what the person writes on a card with no "
-                                           "assignee when nobody else is addressed. Default: the first agent.")
+                                           "assignee when nobody else is addressed. Default: not set; the first "
+                                           "agent is then used.")
+    p.add_argument("--default-owner", dest="default_agent", help=argparse.SUPPRESS)   # the name before design 21
     p.add_argument("--human", default="user", help="Name of the person. Default: user.")
     command("check", "Validate every board file and reference.")
     p = command("watch", "Print one line for each new item in your inbox until stopped. Needs --as.")

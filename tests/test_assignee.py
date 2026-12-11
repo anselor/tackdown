@@ -237,3 +237,47 @@ def test_guide_lines():
         assert "Filter with state, type, assignee, milestone" in text
         assert "priority, assignee as needed" in text
         assert 'Words like "the owner" or "the person" mean' in text
+
+
+# -- review 3 ----------------------------------------------------------------------------------------
+
+def test_init_default_owner_is_a_hidden_alias(tmp_path, capsys):
+    d = str(tmp_path / "tackdown")
+    assert main(["init", "--dir", d, "--agents", "alpha,beta", "--default-owner", "beta"]) == 0
+    assert "default_agent: beta\n" in (tmp_path / "tackdown" / "board.md").read_text()
+    capsys.readouterr()
+    try:
+        main(["init", "--help"])
+    except SystemExit:
+        pass
+    help_text = capsys.readouterr().out
+    assert "--default-agent" in help_text and "--default-owner" not in help_text
+    assert "Default: the first agent" not in help_text
+
+
+def test_person_note_on_a_legacy_owner_card_reaches_that_agent(root):
+    _card_file(root).write_text(OLD_CARD.replace("state: active", "state: todo").replace("owner: alpha", "owner: beta"))
+    board = Board(root)
+    board.note("TD-1", "Please look at the logs.", actor="user")
+    assert [i.id for i in board.store.read_inbox("beta")] == ["TD-1#n2"]
+    assert board.store.read_inbox("alpha") == []
+
+
+@pytest.mark.parametrize("value", ["", "none", "None"])
+def test_legacy_card_with_empty_or_none_owner_has_no_assignee(root, value):
+    _card_file(root).write_text(OLD_CARD.replace("state: active", "state: todo")
+                                .replace("owner: alpha", f"owner: {value}".rstrip()))
+    board = Board(root)
+    assert board.show("TD-1").assignee is None
+    assert [p for p in board.check() if "TD-1" in p.path] == []
+    board.note("TD-1", "Please look.", actor="user")
+    assert [i.id for i in board.store.read_inbox("alpha")] == ["TD-1#n2"]     # the default agent
+
+
+def test_version_is_0_2_0_and_changelog_states_compatibility():
+    import tackdown
+
+    assert tackdown.__version__ == "0.2.0"
+    changelog = (Path(__file__).parent.parent / "CHANGELOG.md").read_text()
+    assert changelog.splitlines()[2].startswith("## 0.2.0")
+    assert "cannot be read by 0.1.0" in changelog
