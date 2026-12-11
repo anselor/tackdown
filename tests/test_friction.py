@@ -227,3 +227,106 @@ def test_auto_commit_records_the_join(tmp_path):
     assert log == ["tackdown: add RE-1 (claude)", "tackdown: agent claude joined",
                    "tackdown: agent codex joined", "initial board"]
     assert git("status", "--porcelain") == ""
+
+
+# -- 20.5 what the person writes always reaches an agent -----------------------------------------
+
+from conftest import make_card  # noqa: E402
+from tackdown import draft  # noqa: E402
+
+
+def inbox_ids(board, name):
+    return [item.id for item in board.store.read_inbox(name)]
+
+
+def routed_board(tmp_path, agents=("claude", "alpha", "beta"), default_owner=None):
+    return Board(init_board(tmp_path / "r" / "tackdown", agents=list(agents), default_owner=default_owner).root)
+
+
+@pytest.mark.parametrize("state", ["todo", "blocked", "verify", "done"])
+def test_person_note_goes_to_the_owner_in_any_state(tmp_path, state):
+    board = routed_board(tmp_path)
+    make_card(board.store, "RE-1", state=state, owner="alpha")
+    board.note("RE-1", "please look", actor="user")
+    assert inbox_ids(board, "alpha") == ["RE-1#n1"]
+    assert inbox_ids(board, "claude") == [] and inbox_ids(board, "user") == []
+
+
+def test_person_note_on_an_unowned_card_goes_to_the_default_agent(tmp_path):
+    first = routed_board(tmp_path / "a")
+    make_card(first.store, "RE-1")
+    first.note("RE-1", "please look", actor="user")
+    assert inbox_ids(first, "claude") == ["RE-1#n1"]
+    chosen = routed_board(tmp_path / "b", default_owner="beta")
+    make_card(chosen.store, "RE-1")
+    chosen.note("RE-1", "please look", actor="user")
+    assert inbox_ids(chosen, "beta") == ["RE-1#n1"] and inbox_ids(chosen, "claude") == []
+
+
+def test_person_note_with_no_agent_reaches_nobody(tmp_path):
+    board = routed_board(tmp_path, agents=())
+    make_card(board.store, "RE-1")
+    board.note("RE-1", "anyone?", actor="user")
+    assert list((board.store.root / "inbox").glob("*.md")) == []
+
+
+def test_person_note_that_reaches_someone_is_not_also_sent_to_the_owner(tmp_path):
+    board = routed_board(tmp_path)
+    make_card(board.store, "RE-1", owner="alpha")
+    board.note("RE-1", "@beta can you check", actor="user")
+    assert inbox_ids(board, "beta") == ["RE-1#n1"] and inbox_ids(board, "alpha") == []
+
+
+def test_the_author_never_receives(tmp_path):
+    board = routed_board(tmp_path)
+    make_card(board.store, "RE-1", owner="user")
+    board.note("RE-1", "note to self @user", actor="user")
+    assert inbox_ids(board, "user") == [] and inbox_ids(board, "claude") == ["RE-1#n1"]
+
+
+def test_person_edit_note_and_change_notes_reach_the_owner(tmp_path):
+    board = routed_board(tmp_path)
+    make_card(board.store, "RE-1", owner="alpha")
+    board.edit("RE-1", state="blocked", note="waiting on the vendor", actor="user")
+    assert inbox_ids(board, "alpha") == ["RE-1#n1", "RE-1#n2"]
+
+
+def test_submitted_batch_reaches_the_owner_or_the_default_agent(tmp_path):
+    board = routed_board(tmp_path)
+    make_card(board.store, "RE-1", owner="alpha")
+    make_card(board.store, "RE-2")
+    draft.draft_add(board, "RE-1", "priority", "high")
+    draft.draft_add(board, "RE-2", "note", "what about this")
+    draft.submit(board)
+    assert inbox_ids(board, "alpha") == ["RE-1#n1"] and inbox_ids(board, "claude") == ["RE-2#n1"]
+    assert all(item.batch for item in board.store.read_inbox("alpha"))
+
+
+def test_agent_writing_is_routed_as_before(tmp_path):
+    board = routed_board(tmp_path)
+    make_card(board.store, "RE-1", owner="alpha")
+    board.note("RE-1", "progress", actor="beta")
+    assert inbox_ids(board, "alpha") == [] and inbox_ids(board, "claude") == []
+    board.note("RE-1", "which option?", kind="question", actor="beta")
+    assert inbox_ids(board, "user") == ["RE-1#n2"] and inbox_ids(board, "alpha") == []
+
+
+def test_person_question_follows_the_same_rule(tmp_path):
+    board = routed_board(tmp_path)
+    make_card(board.store, "RE-1", owner="alpha")
+    make_card(board.store, "RE-2")
+    board.note("RE-1", "why?", kind="question", actor="user")
+    board.note("RE-2", "why?", kind="question", actor="user")
+    assert inbox_ids(board, "alpha") == ["RE-1#n1"] and inbox_ids(board, "claude") == ["RE-2#n1"]
+
+
+def test_needs_human_still_agrees_with_routing(tmp_path):
+    board = routed_board(tmp_path)
+    make_card(board.store, "RE-1", owner="alpha")
+    board.note("RE-1", "which one?", kind="question", actor="alpha")
+    board.note("RE-1", "and you, why?", kind="question", actor="user")
+    card = board.show("RE-1")
+    assert board.needs_human(card)
+    assert inbox_ids(board, "user") == ["RE-1#n1"] and inbox_ids(board, "alpha") == ["RE-1#n2"]
+    board.note("RE-1", "this one", kind="answer", to="n1", actor="user")
+    assert not board.needs_human(board.show("RE-1"))

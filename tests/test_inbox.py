@@ -332,9 +332,11 @@ def test_owner_question_on_own_active_card_goes_to_the_human(board):
 
 def test_plain_note_reaching_nobody_creates_no_item(board):
     c = board.add("x", actor="claude").card
-    board.note(c.id, "just recording this", actor="user")
+    board.note(c.id, "just recording this", actor="alpha")
     for name in ("user", "claude", "alpha", "beta"):
         assert inbox(board, name) == []
+    board.note(c.id, "from the person", actor="user")          # design 20.5: the default agent
+    assert inbox(board, "claude") == [(f"{c.id}#n2", "user", False)]
 
 
 def test_unreadable_inbox_stops_the_note_before_any_write(board):

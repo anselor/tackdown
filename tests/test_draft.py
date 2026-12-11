@@ -73,11 +73,11 @@ def test_submit_applies_everything_and_notifies_as_one_batch(board):
     assert [(i.id, i.batch, i.time) for i in k] == [(f"{a.id}#n2", True, r.time),
                                                     (f"{a.id}#n3", True, r.time)]
     assert [i.id for i in board.status(actor="beta").inbox] == [f"{a.id}#n3"]
-    assert board.status(actor="claude").inbox == []
+    assert [i.id for i in board.status(actor="claude").inbox] == [f"{b.id}#n1"]   # unowned: default agent
     assert board.status(actor="user").inbox == []
 
 
-def test_submit_notifies_the_owner_only_of_an_active_card(board):
+def test_submit_notifies_the_owner_in_any_state_unless_someone_else_is_addressed(board):
     idle = board.add("idle", owner="alpha", actor="claude").card
     busy = board.add("busy", owner="alpha", actor="claude").card
     board.edit(busy.id, state="active", actor="alpha")
@@ -85,7 +85,8 @@ def test_submit_notifies_the_owner_only_of_an_active_card(board):
     draft_add(board, busy.id, "priority", "high")
     draft_add(board, idle.id, "note", "@beta see this")
     r = submit(board)
-    assert [(i.id, i.batch) for i in board.status(actor="alpha").inbox] == [(f"{busy.id}#n1", True)]
+    assert [(i.id, i.batch) for i in board.status(actor="alpha").inbox] == [
+        (f"{idle.id}#n1", True), (f"{busy.id}#n1", True)]
     assert [i.id for i in board.status(actor="beta").inbox] == [f"{idle.id}#n2"]
     assert board.status(actor="claude").inbox == [] and r.applied == ["d1", "d2", "d3"]
 

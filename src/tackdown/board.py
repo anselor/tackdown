@@ -121,8 +121,9 @@ def addressees(config: BoardConfig, card: Card, note: Note, *, new_owner: str | 
     2. the author of the question, when the note is an answer;
     3. `new_owner`, when an edit changes the owner, and `previous_owner` when `was_active`;
     4. the card's owner, when the card is active now or `was_active` before the write.
-    A question that reaches nobody goes to the human; when the human wrote it, to the card
-    owner, else the default owner. Any other note that reaches nobody has no addressee.
+    When these reach nobody: anything the human wrote goes to the card's owner in any state,
+    else to the default agent (design 20.5); a question an agent wrote goes to the human. Any
+    other note that reaches nobody has no addressee.
     """
     candidates = list(find_mentions(note.text, config.names))
     if note.kind == "answer":
@@ -139,11 +140,11 @@ def addressees(config: BoardConfig, card: Card, note: Note, *, new_owner: str | 
     for name in candidates:
         if name != note.author and name not in found:
             found.append(name)
-    if note.kind == "question" and not found:
+    if not found and (note.author == config.human or note.kind == "question"):
         if note.author != config.human:
             fallback = [config.human]
         else:
-            fallback = [card.owner, config.default_owner]
+            fallback = [card.owner, config.default_agent]
         chosen = next((name for name in fallback if name and name != note.author), None)
         if chosen is not None:
             found.append(chosen)
