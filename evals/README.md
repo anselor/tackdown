@@ -55,6 +55,22 @@ The agent loop sends a temperature on every request and cannot omit it, and `/v1
 
 Values were looked up on 2026-12-07. With sampling on, runs of one cell differ.
 
+## Results after the rename of `owner` to `assignee` (2026-12-11)
+
+The card field, the tool parameters and the two guide lines about it say `assignee`. Same scenarios; 5 runs per cell; pass `20261211T140505Z-assignee-full`.
+
+| model | start | ask | inbox-info | inbox-do | inbox-question | finish | bug |
+|---|---|---|---|---|---|---|---|
+| qwen3.8-27b | 5/5 | 5/5 | 5/5 | 5/5 | 4/5 | 5/5 | 5/5 |
+| qwen3.8-flash-next | 4/5 | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| gemma-4-31b | not run | not run | not run | not run | not run | not run | not run |
+| glm5.3-flash | 5/5 | 5/5 | 4/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| gpt-oss-120b | 4/5 | 5/5 | 4/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+
+Every cell is at 4/5 or better. No run in this pass set the assignee to `user`. The failing runs: gpt-oss-120b `start` added a note; qwen3.8-flash-next `start` changed TD-1; glm5.3-flash and gpt-oss-120b `inbox-info` changed a card; qwen3.8-27b `inbox-question` changed `state` and `next`. `gemma-4-31b` did not answer the probe completion and was not run.
+
+`start` was also run 10 times for two models (pass `20261211T135634Z-assignee10`): gpt-oss-120b 10/10; qwen3.8-27b 7/10, each failure adding a note and a question that were not asked for. With the field named `owner`, gpt-oss-120b `start` passed about 8 in 10 over 30 runs and every failure set `owner=user`.
+
 ## Results after the inbox routing and guide stance change (2026-12-08)
 
 The results below were recorded when the card field `assignee` was named `owner` (renamed 2026-12-11); they quote it as it was then.
