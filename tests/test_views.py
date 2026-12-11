@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from conftest import board_problems
 from tackdown import views
 from tackdown.errors import BadRequest, BoardError
 
@@ -98,13 +99,13 @@ def test_damaged_file_is_a_board_error_and_a_check_error(board):
     path.write_text("[{]")
     with pytest.raises(BoardError, match="views.json"):
         views.read_views(board)
-    assert [(p.level, p.path) for p in board.check()] == [("error", "views.json")]
+    assert [(p.level, p.path) for p in board_problems(board)] == [("error", "views.json")]
     path.write_text(json.dumps([{"name": "x", "filters": {"colour": "red"}}]))
-    found = [(p.level, p.path, p.message) for p in board.check()]
+    found = [(p.level, p.path, p.message) for p in board_problems(board)]
     assert found == [("error", "views.json", "view 1: unknown filter 'colour': use milestone, type, owner, "
                                              "label, text, epic, group")]
     path.write_text(json.dumps([_view()]))
-    assert board.check() == []
+    assert board_problems(board) == []
 
 
 def test_save_collects_the_commit_warning(board):

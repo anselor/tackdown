@@ -1,5 +1,6 @@
 import json
 
+from conftest import board_problems
 from tackdown.cli import main
 from tackdown.ops import run_op
 
@@ -21,7 +22,7 @@ def test_check_finds_an_invalid_board_file(board):
     text = text.replace("prefix: TD", "prefix: td")
     text = text.replace("agents: [claude, alpha, beta]", "agents: [claude, Alpha, none, claude]")
     path.write_text(text, encoding="utf-8")
-    found = [p for p in board.check() if p.path == "board.md"]
+    found = [p for p in board_problems(board) if p.path == "board.md"]
     messages = " | ".join(p.message for p in found)
     assert all(p.level == "error" for p in found)
     for needle in ("default_owner 'ghost'", "prefix 'td'", "'Alpha'", "'none'", "'claude' more than once"):

@@ -38,9 +38,9 @@ def test_add_writes_body_without_mention_warnings_or_items(board):
     assert board.store.read_inbox("alpha") == []
 
 
-def test_unknown_actor_is_refused_with_names(board):
-    with pytest.raises(BadRequest, match="claude, alpha, beta"):
-        board.add("x", actor="ghost")
+def test_invalid_actor_is_refused_with_the_rule(board):
+    with pytest.raises(BadRequest, match="invalid name 'Ghost Writer': use 1 to 40 characters"):
+        board.add("x", actor="Ghost Writer")
 
 
 def test_edit_state_active_claims_unowned_card(board):

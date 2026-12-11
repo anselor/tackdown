@@ -1,6 +1,6 @@
 import pytest
 
-from conftest import make_card
+from conftest import board_problems, make_card
 from tackdown.errors import BadRequest
 from tackdown.model import Milestone, Note
 
@@ -29,8 +29,8 @@ def test_status_counts_exclude_epics_and_progress_is_per_milestone(board, store)
 def test_status_inbox_for_actor_and_bad_actor(board, store):
     seed(store)
     assert board.status(actor="alpha").inbox == []
-    with pytest.raises(BadRequest, match="claude"):
-        board.status(actor="nobody")
+    with pytest.raises(BadRequest, match="invalid name 'no body'"):
+        board.status(actor="no body")
 
 
 def test_list_defaults_exclude_done_and_epics_sorted_by_priority(board, store):
@@ -92,14 +92,14 @@ def test_check_finds_dangling_references_and_warns_on_done_epic(board, store):
     make_card(store, "TD-10", type="epic", parent="TD-1")
     make_card(store, "TD-11", type="epic", state="done")
     make_card(store, "TD-12", parent="TD-11")
-    by_card = {p.path.split("/")[-1]: p.level for p in board.check()}
+    by_card = {p.path.split("/")[-1]: p.level for p in board_problems(board)}
     assert by_card == {"TD-7.md": "error", "TD-8.md": "error", "TD-9.md": "error",
                        "TD-10.md": "error", "TD-11.md": "warning"}
 
 
 def test_check_clean_board_has_no_problems(board, store):
     seed(store)
-    assert board.check() == []
+    assert board_problems(board) == []
 
 
 def test_check_answer_and_inbox_references(board, store):
@@ -109,7 +109,7 @@ def test_check_answer_and_inbox_references(board, store):
     store.write_inbox("alpha", [InboxItem("TD-1#n9", "2026-12-06T12:00:00Z", "user", False, "s"),
                                   InboxItem("TD-9#n1", "2026-12-06T12:00:00Z", "user", False, "s")])
     store.write_inbox("stranger", [])
-    problems = board.check()
+    problems = board_problems(board)
     assert all(p.level == "error" for p in problems)
     assert sorted(p.path for p in problems) == ["cards/TD-1.md", "inbox/alpha.md", "inbox/alpha.md",
                                                  "inbox/stranger.md"]
@@ -141,6 +141,6 @@ def test_list_mine_with_other_owner_is_refused(board, store):
 
 def test_check_reports_inbox_file_name_that_is_not_lowercase(board, store):
     (store.root / "inbox" / "Alpha.md").write_text("", encoding="utf-8")
-    problems = board.check()
+    problems = board_problems(board)
     assert [(p.level, p.path, p.message) for p in problems] == [
         ("error", "inbox/Alpha.md", "inbox file names are lowercase")]

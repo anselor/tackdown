@@ -90,3 +90,140 @@ def test_cli_init_names_the_default_agent_when_agents_are_given(tmp_path, capsys
     assert "path" in json.loads(capsys.readouterr().out)
     assert main(["init", "--dir", str(tmp_path / "b" / "tackdown"), "--agents", "codex,claude"]) == 0
     assert 'Next: tackdown --as codex add "First task"' in capsys.readouterr().out
+
+
+# -- 20.2 agents register themselves ------------------------------------------------------------
+
+from tackdown.board import Board  # noqa: E402
+from tackdown.store import NAME_RULE  # noqa: E402
+
+
+@pytest.fixture
+def empty_board(tmp_path):
+    return Board(init_board(tmp_path / "proj" / "tackdown").root)
+
+
+def agents(board):
+    return board.store.read_config().agents
+
+
+def test_acting_adds_the_agent_and_the_result_does_not_say_so(empty_board):
+    result = empty_board.add("First", actor="codex")
+    assert agents(empty_board) == ["codex"] and result.warnings == []
+    assert empty_board.add("Second", actor="Claude").card.id == "PR-2"
+    assert agents(empty_board) == ["codex", "claude"]
+    assert empty_board.add("Third", actor="CODEX").card.id == "PR-3"
+    assert agents(empty_board) == ["codex", "claude"]
+
+
+@pytest.mark.parametrize("call", [
+    lambda b, card: b.edit(card, priority="high", actor="newbie"),
+    lambda b, card: b.note(card, "hello", actor="newbie"),
+    lambda b, card: b.ack("all", actor="newbie"),
+    lambda b, card: b.status(actor="newbie"),
+    lambda b, card: b.list(mine=True, actor="newbie"),
+    lambda b, card: b.wait_for_inbox("newbie", 0),
+])
+def test_every_operation_with_an_identity_registers(empty_board, call):
+    card = empty_board.add("x", actor="codex").card.id
+    call(empty_board, card)
+    assert agents(empty_board) == ["codex", "newbie"]
+
+
+def test_list_without_mine_and_show_do_not_register(empty_board):
+    card = empty_board.add("x", actor="codex").card.id
+    empty_board.list(actor="reader")
+    empty_board.show(card)
+    assert agents(empty_board) == ["codex"]
+
+
+def test_the_person_is_never_added(empty_board):
+    empty_board.add("x", actor="User")
+    assert agents(empty_board) == []
+
+
+@pytest.mark.parametrize("name", ["Bad Name", "none", "all", "NONE", "-x", "x" * 41, "a/b", ""])
+def test_invalid_names_are_refused_with_one_line(empty_board, name):
+    with pytest.raises(BadRequest) as info:
+        empty_board.add("x", actor=name)
+    assert "\n" not in str(info.value) and "invalid name" in str(info.value)
+    assert agents(empty_board) == []
+
+
+def test_the_refusal_names_the_rule(empty_board):
+    with pytest.raises(BadRequest, match=NAME_RULE.replace(".", r"\.")):
+        empty_board.status(actor="Bad Name")
+
+
+def test_valid_names_include_digits_dots_and_forty_characters(empty_board):
+    for name in ("2bot", "gpt-5.1", "a_b", "x" * 40):
+        empty_board.status(actor=name)
+    assert agents(empty_board) == ["2bot", "gpt-5.1", "a_b", "x" * 40]
+
+
+def test_owner_filters_and_mentions_still_need_a_known_name(empty_board):
+    card = empty_board.add("x", actor="codex").card.id
+    with pytest.raises(BadRequest, match="use one of user, codex"):
+        empty_board.edit(card, owner="stranger", actor="codex")
+    with pytest.raises(BadRequest, match="use one of user, codex"):
+        empty_board.list(owner="stranger")
+    result = empty_board.note(card, "ask @claude about it", actor="codex")
+    assert empty_board.store.read_inbox("codex") == [] and agents(empty_board) == ["codex"]
+    assert not (empty_board.store.root / "inbox" / "claude.md").exists()
+    assert result.warnings == []
+
+
+def test_cli_as_a_new_name_works(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("TACKDOWN_AGENT", raising=False)
+    d = str(tmp_path / "p" / "tackdown")
+    assert main(["init", "--dir", d]) == 0
+    capsys.readouterr()
+    assert main(["--dir", d, "--as", "codex", "add", "From the CLI"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("Created TD-1\n") and "codex" not in out
+    assert Store(tmp_path / "p" / "tackdown").read_config().agents == ["codex"]
+    monkeypatch.setenv("TACKDOWN_AGENT", "gemini")
+    assert main(["--dir", d, "status"]) == 0
+    assert Store(tmp_path / "p" / "tackdown").read_config().agents == ["codex", "gemini"]
+
+
+def test_check_warns_about_an_agent_with_nothing(tmp_path):
+    from tackdown.model import InboxItem
+
+    board = Board(init_board(tmp_path / "p" / "tackdown", agents=["lead", "owner", "writer", "held", "idle"],
+                             default_owner="lead").root)
+    board.add("owned", owner="owner", actor="user")
+    card = board.add("noted", actor="user").card.id
+    board.note(card, "hi", actor="writer")
+    board.store.write_inbox("held", [InboxItem(f"{card}#n1", "2026-12-11T10:00:00Z", "writer", False, "s")])
+    board.store.write_inbox("idle", [])
+    found = [(p.level, p.path, p.message) for p in board.check()]
+    assert found == [("warning", "board.md", "agent lead has no cards, notes or inbox items"),
+                     ("warning", "board.md", "agent idle has no cards, notes or inbox items")]
+
+
+@pytest.mark.skipif(__import__("shutil").which("git") is None, reason="git is not installed")
+def test_auto_commit_records_the_join(tmp_path):
+    import subprocess
+
+    repo = tmp_path / "repo"
+    store = init_board(repo / "tackdown")
+    config = store.read_config()
+    config.commit = "auto"
+    store.write_config(config)
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout
+
+    git("init", "-q")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.com")
+    git("add", "-A")
+    git("commit", "-q", "-m", "initial board")
+    board = Board(store.root)
+    board.status(actor="codex")
+    board.add("x", actor="claude")
+    log = git("log", "--format=%s").splitlines()
+    assert log == ["tackdown: add RE-1 (claude)", "tackdown: agent claude joined",
+                   "tackdown: agent codex joined", "initial board"]
+    assert git("status", "--porcelain") == ""

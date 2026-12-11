@@ -62,7 +62,12 @@ def test_no_board_exit_1(tmp_path, capsys, monkeypatch):
 
 def test_check_exit_codes(cli_dir, capsys):
     assert main(["--dir", cli_dir, "check"]) == 0
-    assert "No problems found." in capsys.readouterr().out
+    assert capsys.readouterr().out == ("warning: board.md: agent claude has no cards, notes or inbox items\n"
+                                       "warning: board.md: agent alpha has no cards, notes or inbox items\n")
+    assert main(["init", "--dir", str(Path(cli_dir).parent / "other" / "tackdown")]) == 0
+    capsys.readouterr()
+    assert main(["--dir", str(Path(cli_dir).parent / "other" / "tackdown"), "check"]) == 0
+    assert capsys.readouterr().out == "No problems found.\n"
     (Path(cli_dir) / "cards" / "DM-5.md").write_text("garbage")
     assert main(["--dir", cli_dir, "check"]) == 1
     out = capsys.readouterr().out
@@ -159,8 +164,7 @@ def test_later_global_option_wins(cli_dir, capsys):
 
 def test_json_output_is_one_document(tmp_path, capsys):
     d = str(tmp_path / "tackdown")
-    assert main(["init", "--dir", d, "--name", "Demo", "--prefix", "DM", "--agents", "claude",
-                 "--default-owner", "claude", "--json"]) == 0
+    assert main(["init", "--dir", d, "--name", "Demo", "--prefix", "DM", "--json"]) == 0
     assert "path" in json.loads(capsys.readouterr().out)
     assert main(["--dir", d, "check", "--json"]) == 0
     assert json.loads(capsys.readouterr().out) == []

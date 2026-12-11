@@ -187,6 +187,36 @@ class Board:
     def _owner_name(self, value: str, config: BoardConfig) -> str:
         return self._choice(value, "name", config.names)
 
+    def _actor(self, actor: str, config: BoardConfig, warnings: list[str] | None = None) -> str:
+        """The stored name of `actor`, inside the board lock. A valid name that is not known is
+        appended to `agents` in board.md (design 20.2); with `commit: auto` that change is committed
+        on its own, and a commit warning goes to `warnings`."""
+        value = str(actor).strip()
+        for name in config.names:
+            if name.lower() == value.lower():
+                return name
+        value = value.lower()
+        problem = name_problem(value)
+        if problem:
+            raise BadRequest(f"invalid name {actor!r}: {problem}")
+        config.agents.append(value)
+        self.store.write_config(config)
+        if config.commit == "auto":
+            warning = gitcommit.commit_board(self.store.root, f"tackdown: agent {value} joined",
+                                             self.store.refresh_lock)
+            if warning and warnings is not None:
+                warnings.append(warning)
+        return value
+
+    def _join(self, actor: str) -> str:
+        """`_actor` for an operation that does not hold the board lock: takes it only to add a name."""
+        config = self.store.read_config()
+        known = next((n for n in config.names if n.lower() == str(actor).strip().lower()), None)
+        if known is not None:
+            return known
+        with self.store.lock():
+            return self._actor(actor, self.store.read_config())
+
     def _milestone_id(self, value: str) -> str:
         ids = self.store.milestone_ids()
         for item in ids:
@@ -214,10 +244,10 @@ class Board:
 
     def status(self, actor: str | None = None, *, config: BoardConfig | None = None,
                loaded: tuple[list[Card], list[BoardError]] | None = None) -> Status:
+        if actor is not None:
+            actor = self._join(actor)
         if config is None:
             config = self.store.read_config()
-        if actor is not None:
-            actor = self._owner_name(actor, config)
         cards, errors = loaded if loaded is not None else self.store.read_cards()
         work = [c for c in cards if c.type != "epic"]
         milestones = []
@@ -252,13 +282,13 @@ class Board:
             raise BadRequest(f"invalid count {count}: must be at least 1")
         if offset < 0:
             raise BadRequest(f"invalid offset {offset}: must be at least 0")
-        config = self.store.read_config()
         if mine:
             if actor is None:
                 raise BadRequest("mine needs an actor: pass --as NAME")
             if owner is not None and owner.lower() != actor.lower():
                 raise BadRequest("mine and owner conflict: use one or the other")
-            owner = actor
+            owner = self._join(actor)
+        config = self.store.read_config()
         if state is not None:
             state = self._choice(state, "state", STATES)
         if type is not None:
@@ -339,6 +369,7 @@ class Board:
                 if open_children:
                     add("warning", path, f"epic is done but has unfinished cards: {', '.join(open_children)}")
         self._check_inbox(config, by_id, add)
+        self._check_idle_agents(config, cards, add)
         for message in views.problems(self):
             add("error", views.FILE, message)
         return problems
@@ -358,6 +389,19 @@ class Board:
         if config.default_owner is not None and config.default_owner not in config.agents:
             add("error", "board.md", f"default_owner {config.default_owner!r} is not one of the agents: "
                                      f"{', '.join(config.agents) or '(none)'}")
+
+    def _check_idle_agents(self, config: BoardConfig, cards: list[Card],
+                           add: Callable[[str, str, str], None]) -> None:
+        active = {c.owner for c in cards} | {n.author for c in cards for n in c.notes}
+        for agent in config.agents:
+            if agent in active or name_problem(agent):
+                continue
+            try:
+                if self.store.read_inbox(agent):
+                    continue
+            except BoardError:
+                continue                                    # reported by _check_inbox
+            add("warning", "board.md", f"agent {agent} has no cards, notes or inbox items")
 
     def _check_gitignore(self, add: Callable[[str, str, str], None]) -> None:
         path = self.store.root / ".gitignore"
@@ -529,7 +573,8 @@ class Board:
             prefix: str | None = None, links: list[str] | None = None, actor: str) -> Result:
         with self.store.lock():
             config = self.store.read_config()
-            actor = self._owner_name(actor, config)
+            joined: list[str] = []
+            actor = self._actor(actor, config, joined)
             title = self._title(title)
             body = self._text(body)
             type = self._choice(type, "type", TYPES)
@@ -549,7 +594,7 @@ class Board:
                         priority=priority, owner=owner, milestone=milestone, parent=parent,
                         links=links, created=now, updated=now, body=body)
             self.store.write_card(card)
-            result = Result(card, link_warnings)
+            result = Result(card, joined + link_warnings)
             return self._finish(result, f"tackdown: add {card.id} ({actor})")
 
     def edit(self, card_id: str, *, state: str | None = None, title: str | None = None,
@@ -559,10 +604,11 @@ class Board:
              actor: str) -> Result:
         with self.store.lock():
             config = self.store.read_config()
-            actor = self._owner_name(actor, config)
             changes = (state, title, priority, owner, milestone, parent, labels, links, next, body, note)
             if all(value is None for value in changes):
                 raise BadRequest(f"nothing to change: pass at least one of {_EDIT_FIELDS}")
+            joined: list[str] = []
+            actor = self._actor(actor, config, joined)
             card = self.store.read_card(card_id)
             old_state = card.state
             old_owner = card.owner
@@ -637,7 +683,7 @@ class Board:
             updates = self._plan_routes(config, [Route(card, n, **context) for n in written])
             self.store.write_card(card)
             self._write_inboxes(updates)
-            warnings = link_warnings + (self._mention_warnings(note, config) if note else [])
+            warnings = joined + link_warnings + (self._mention_warnings(note, config) if note else [])
             changed = state is not None and state != old_state
             message = (f"tackdown: {card.id} {old_state} -> {card.state} ({actor})" if changed
                        else f"tackdown: edit {card.id} ({actor})")
@@ -647,7 +693,8 @@ class Board:
              actor: str) -> Result:
         with self.store.lock():
             config = self.store.read_config()
-            actor = self._owner_name(actor, config)
+            joined: list[str] = []
+            actor = self._actor(actor, config, joined)
             kind = self._choice(kind, "kind", _NOTE_KINDS_WRITABLE)
             text = self._required_text(text, "note text")
             card = self.store.read_card(card_id)
@@ -668,12 +715,13 @@ class Board:
             updates = self._plan_routes(config, [Route(card, added)])
             self.store.write_card(card)
             self._write_inboxes(updates)
-            result = Result(card, self._mention_warnings(text, config), added)
+            result = Result(card, joined + self._mention_warnings(text, config), added)
             return self._finish(result, f"tackdown: note on {card.id} ({actor})")
 
     def ack(self, items: list[str] | str, *, actor: str) -> AckResult:
         with self.store.lock():
-            actor = self._owner_name(actor, self.store.read_config())
+            joined: list[str] = []
+            actor = self._actor(actor, self.store.read_config(), joined)
             held = self.store.read_inbox(actor)
             if isinstance(items, str):
                 if items.strip().lower() != "all":
@@ -693,7 +741,7 @@ class Board:
                         missing.append(wanted_id)
                 elif canonical not in removed:
                     removed.append(canonical)
-            result = AckResult(removed, missing)
+            result = AckResult(removed, missing, joined)
             if removed:
                 self.store.write_inbox(actor, [item for item in held if item.id not in removed])
                 warning = self._after_write(f"tackdown: ack {len(removed)} items ({actor})")
@@ -702,7 +750,7 @@ class Board:
             return result
 
     def wait_for_inbox(self, actor: str, seconds: float) -> bool:
-        actor = self._owner_name(actor, self.store.read_config())
+        actor = self._join(actor)
         deadline = time.monotonic() + seconds
         while True:
             if self.store.read_inbox(actor):

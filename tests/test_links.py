@@ -2,6 +2,7 @@
 
 import pytest
 
+from conftest import board_problems
 from tackdown import files, links
 from tackdown.errors import BadRequest, BoardError
 from tackdown.ops import run_op
@@ -127,7 +128,7 @@ def test_check_reports_invalid_and_missing_links(board, repo):
     from conftest import make_card
     make_card(board.store, "TD-1", links=["docs/plan.md", "docs/gone.md", "https://x.org"])
     make_card(board.store, "TD-2", links=[".git/config"])
-    found = [(p.level, p.path, p.message) for p in board.check()]
+    found = [(p.level, p.path, p.message) for p in board_problems(board)]
     assert found == [
         ("error", "cards/TD-2.md", "line 7: invalid link '.git/config': a path may not point inside .git"),
         ("warning", "cards/TD-1.md", "link docs/gone.md does not exist in the repository"),
@@ -162,7 +163,7 @@ def test_hand_written_bad_link_is_a_parse_error_with_file_and_line(line, needle)
 
 def test_hand_written_bad_link_is_reported_by_check_and_named_by_operations(board):
     (board.store.root / "cards" / "TD-1.md").write_text(_HEAD + 'links: "a\\nb"\n---\n')
-    found = [(p.level, p.path, p.message) for p in board.check()]
+    found = [(p.level, p.path, p.message) for p in board_problems(board)]
     assert found == [("error", "cards/TD-1.md", "line 6: invalid link 'a\\nb': links may not contain spaces or line breaks")]
     for call in (lambda: board.show("TD-1"), lambda: board.edit("TD-1", title="y", actor="claude"),
                  lambda: board.note("TD-1", "hi", actor="claude")):

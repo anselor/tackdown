@@ -115,10 +115,10 @@ def test_ack_warnings_and_errors(board):
     assert board.ack("all", actor="alpha").warnings == []
     with pytest.raises(BadRequest):
         board.ack([], actor="alpha")
-    with pytest.raises(BadRequest, match="alpha"):
-        board.ack("all", actor="ghost")
-    with pytest.raises(BadRequest, match="alpha"):
-        board.wait_for_inbox("ghost", 0)
+    with pytest.raises(BadRequest, match="invalid name"):
+        board.ack("all", actor="gh ost")
+    with pytest.raises(BadRequest, match="invalid name"):
+        board.wait_for_inbox("gh ost", 0)
 
 
 def test_human_question_without_mention_does_not_need_the_human(board):
