@@ -51,6 +51,7 @@ In a shell:
 - Board location: found automatically from the current directory. Override with `--dir PATH` or `TACKDOWN_DIR`.
 - Add `--json` for JSON output.
 - `tackdown status --as NAME --wait 30` waits up to 30 seconds for an inbox item.
+- `tackdown watch --as NAME` prints one line for each new inbox item until stopped. Run it in the background to be told of new items while you work.
 
 As MCP tools:
 - The tools are `tackdown_status`, `tackdown_list`, `tackdown_show`, `tackdown_add`, `tackdown_edit`, `tackdown_note`, `tackdown_ack`.

@@ -69,7 +69,7 @@ $ tackdown list --state nope
 error: invalid state 'nope': use one of todo, active, blocked, verify, done
 ```
 
-Commands that are not operations: `init`, `serve`, `mcp`, `check`, `guide`, `skill`, `milestone add`, `milestone edit`. `milestone add ID TITLE` and `milestone edit ID` take `--title` (edit only), `--state`, `--order` and `--body`.
+Commands that are not operations: `init`, `serve`, `mcp`, `check`, `watch`, `guide`, `skill`, `milestone add`, `milestone edit`. `milestone add ID TITLE` and `milestone edit ID` take `--title` (edit only), `--state`, `--order` and `--body`.
 
 `status` lists epics that have no milestone under `No milestone`. `list` and `status` report files they cannot read under `Problems`.
 
@@ -80,7 +80,7 @@ Operations that write, and `ack`, need an identity. There is no default on the c
 - Shell: `--as NAME` on the command, or `TACKDOWN_AGENT=NAME` in the environment.
 - MCP: `tackdown mcp --as NAME`, else `TACKDOWN_AGENT`, else the name the MCP client sends; see [mcp.md](mcp.md). The server also starts the shared page server unless `serve: off` is set in `board.md` or `--no-serve` is given; the other commands never start a server on their own. Tools take no identity argument.
 - `status` and `list` run without an identity; `status` then omits the inbox.
-- `NAME` is matched against the person's name and the agents in `board.md` without regard to case. A name that is not there is added to `agents` (lower-cased) by the first operation that uses it: any write, `ack`, `status`, `list --mine` and `status --wait`. With `commit: auto` that change is committed on its own as `tackdown: agent NAME joined`. The result does not mention it.
+- `NAME` is matched against the person's name and the agents in `board.md` without regard to case. A name that is not there is added to `agents` (lower-cased) by the first operation that uses it: any write, `ack`, `status`, `list --mine`, `status --wait` and `watch`. With `commit: auto` that change is committed on its own as `tackdown: agent NAME joined`. The result does not mention it.
 - A valid name is 1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit, and not `none` or `all`. Any other name is refused with one line naming this rule.
 - `owner` values and filters still need a known name, and `@name` in a note notifies only a known name. Acting is the only way a name is added, besides editing `board.md`.
 - The person uses the same commands with `--as` set to the `human` name.
@@ -109,6 +109,23 @@ tackdown never pushes, pulls or changes branches.
 ## Checking a board
 
 `tackdown check` validates every file and reference and prints one line per problem as `level: path: message`, or `No problems found.` It exits with 1 when any problem has level `error` and with 0 otherwise. Checked: file syntax, field values, `board.md` (prefix, names, `default_owner` among the agents), unknown owners, milestones and parents, invalid links, duplicate note ids, answers that do not point at a question, inbox files and items that point at nothing, and `views.json`. A warning is given for a link path that does not exist, for an epic that is `done` with unfinished children, for an agent in `agents` that owns no card, has written no note and has no inbox items (`agent NAME has no cards, notes or inbox items`), and for a `.gitignore` that lacks a line `tackdown init` now writes (`.lock*`, `.draft.json`, `*.tmp-*`); the warning names the lines to add and the file is not changed.
+
+## Watching the inbox
+
+`tackdown watch --as NAME` reads the inbox of `NAME` every 2 seconds and prints one line to standard output for each item it has not printed before, until it is stopped. Each line is flushed as it is written and is self-contained: `<item id> from <sender>, <time> | <summary>`, the form `status` uses for an item outside a submitted batch, also for items of a batch:
+
+```
+$ tackdown watch --as alpha
+TD-6#n2 from user, 2026-12-11T06:40:12Z | answer: Retry a 409 once, then report it.
+```
+
+- Items already in the inbox when it starts are not printed; `--all` prints them first, in inbox order.
+- `--json` prints one JSON object per line with the keys of an inbox item in `status --json` (`id`, `time`, `sender`, `batch`, `summary`).
+- Each item id is printed once per run, also when the item is acknowledged and later items arrive. Nothing else is written to standard output.
+- It needs an identity, as the operations do, and adds a new agent name to `board.md` like them (see Identity). It never acknowledges items and writes nothing else to the board.
+- SIGINT, SIGTERM and a closed standard output end it with exit code 0. A pass that cannot read the inbox is retried on the next pass without output. When `board.md` is missing on three passes in a row it writes one line to standard error and exits with 1.
+
+`tackdown status --as NAME --wait SECONDS` is the one-shot form: it returns when an item is in the inbox or the time runs out.
 
 ## Claude Code hook
 

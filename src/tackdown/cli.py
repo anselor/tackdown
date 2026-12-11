@@ -63,6 +63,9 @@ def _build_parser() -> argparse.ArgumentParser:
                                            "when nobody else is addressed. Default: the first agent.")
     p.add_argument("--human", default="user", help="Name of the person. Default: user.")
     command("check", "Validate every board file and reference.")
+    p = command("watch", "Print one line for each new item in your inbox until stopped. Needs --as.")
+    p.add_argument("--all", dest="show_all", action="store_true",
+                   help="Print the items already in the inbox first.")
     command("guide", "Print the agent instructions.")
     command("skill", "Print the agent skill file (SKILL.md).")
     p = command("milestone", "Add or edit milestones.")
@@ -147,6 +150,14 @@ def _check(args: argparse.Namespace) -> int:
     text = "\n".join(f"{p.level}: {p.path}: {p.message}" for p in problems) or "No problems found."
     _emit(args, [asdict(p) for p in problems], text)
     return 1 if any(p.level == "error" for p in problems) else 0
+
+
+def _watch(args: argparse.Namespace) -> int:
+    from .watch import watch
+
+    actor = _require_actor(args, "watch")
+    board = Board(find_board_dir(getattr(args, "g_dir", None)))
+    return watch(board, actor, show_all=args.show_all, as_json=getattr(args, "g_json", False))
 
 
 def _guide(args: argparse.Namespace) -> int:
@@ -333,7 +344,7 @@ def _operation(args: argparse.Namespace) -> int:
     return 0
 
 
-_COMMANDS = {"init": _init, "check": _check, "guide": _guide, "skill": _skill, "milestone": _milestone,
+_COMMANDS = {"init": _init, "check": _check, "watch": _watch, "guide": _guide, "skill": _skill, "milestone": _milestone,
              "serve": _serve, "mcp": _mcp}
 
 

@@ -738,3 +738,11 @@ Replaces the last sentence of the routing rules in 15.1 for what the person writ
 - Any other note written by an agent that reaches nobody creates no item.
 - The author never receives an item.
 - `needs_human` and the page's "needs you" mark are unchanged: an open question whose addressees include the person. The person is an addressee only by a mention, as the asker of an answered question, by rules 3 and 4, or as the fallback for an agent's question; none of these changed, so the mark still agrees with routing.
+
+### 20.6 `tackdown watch`
+
+- `tackdown watch` is a command, not one of the seven operations and not an MCP tool. It needs an identity (`--as NAME` or `TACKDOWN_AGENT`) and a board (normal discovery, `--dir`); a new valid name is added to `agents` as in 20.2. It runs until interrupted.
+- Every 2 seconds (an internal constant) it reads the caller's inbox. For each item whose id it has not printed in this run it writes one line to standard output and flushes it. The line is `<item id> from <sender>, <time> | <summary>`, the form `status` uses for an item outside a batch, also for items of a submitted batch; a line never contains a newline.
+- Items in the inbox at start are not printed; `--all` prints them first, in inbox order. `--json` writes one JSON object per line with the keys of an inbox item in `status --json`.
+- Nothing else is written to standard output. It never acknowledges items and never writes to the board apart from the registration of 20.2.
+- SIGINT, SIGTERM and a closed standard output end it with exit code 0. A pass that cannot read the inbox or the board is retried on the next pass without output. When `board.md` is missing on three consecutive passes it writes one line to standard error and exits with 1. Without an identity it fails like an operation: one line, exit code 2.
