@@ -287,7 +287,7 @@ class _Recorder:
 
 
 def _session_run(core, scenario, *, channel=False, roots=None, interval=0.02, modern=False, sdk=None,
-                 bindings=(), client_name=None):
+                 bindings=(), client_name=None, skill=True):
     """Run `scenario(session, init, sent, received)` against `run_session` over memory streams.
 
     `roots` is a list of URIs or a client roots callback. `modern` opens the connection with
@@ -320,7 +320,7 @@ def _session_run(core, scenario, *, channel=False, roots=None, interval=0.02, mo
             async with anyio.create_task_group() as group:
                 group.start_soon(lambda: run_session(core, sdk or load_sdk(), server_read,
                                                      _Recorder(server_write, sent), channel=channel,
-                                                     interval=interval))
+                                                     interval=interval, skill=skill))
                 async with ClientSession(*client_streams, **options) as session:
                     init = await (session.discover() if modern else session.initialize())
                     result = await scenario(session, init, sent, received)
@@ -357,7 +357,8 @@ def test_resources_list_read_and_subscription(core):
         assert init.capabilities.resources.subscribe is True
         assert init.capabilities.experimental is None and init.instructions is None
         listed = (await session.list_resources()).resources
-        assert [(r.uri, r.name, r.mime_type) for r in listed] == [(INBOX_URI, "inbox", "text/plain")]
+        assert [(r.uri, r.name, r.mime_type) for r in listed] == [
+            (INBOX_URI, "inbox", "text/plain"), ("skill://tackdown/SKILL.md", "tackdown", "text/markdown")]
         first = poke(board_dir)
         await _wait_for(lambda: first in (core.tracker._previous or ()))   # a check saw it; nobody subscribed
         await anyio.sleep(0.05)

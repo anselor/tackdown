@@ -62,7 +62,7 @@ mkdir -p ~/.claude/skills/tackdown && tackdown skill > ~/.claude/skills/tackdown
 mkdir -p ~/.agents/skills/tackdown && tackdown skill > ~/.agents/skills/tackdown/SKILL.md   # Codex, opencode, Gemini CLI, Cursor
 ```
 
-For a harness without skills, put the output of `tackdown guide` in its system prompt or instructions file. An agent can also use the board with no MCP server at all, by running the `tackdown` shell commands the skill describes.
+`tackdown mcp` also serves the skill to harnesses that load skills from MCP servers (Claude Code from 2.1.331, in beta), so those need no copy. For a harness without skills, put the output of `tackdown guide` in its system prompt or instructions file. An agent can also use the board with no MCP server at all, by running the `tackdown` shell commands the skill describes.
 
 ## Open the board
 

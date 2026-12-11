@@ -25,6 +25,7 @@ from .errors import BadRequest, BoardError, TackdownError
 from .model import InboxItem
 from .ops import OPS, run_op
 from .render import inbox_item_line, render_inbox
+from .skill import SKILL_MIME_TYPE, SKILL_NAME, SKILL_URI, skill_bytes, skill_entry
 from .store import find_board_dir, name_problem, search_board_dir
 
 PREFIX = "tackdown_"
@@ -34,6 +35,8 @@ STATUS_TOOL = PREFIX + "status"
 
 INBOX_URI = "tackdown://inbox"
 CHANNEL_CAPABILITY = "claude/channel"
+SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
+SKILL_TTL_MS = 300000
 CHANNEL_METHOD = "notifications/claude/channel"
 CHECK_SECONDS = 2.0
 INBOX_LINE_IDS = 10
@@ -456,6 +459,19 @@ async def _list_roots(sdk: SimpleNamespace, session, report) -> list[str] | None
     return [str(root.uri) for root in result.roots]
 
 
+def _skill_off(error: BaseException) -> None:
+    message = _one_line(error) or type(error).__name__
+    if type(error).__name__ not in message:
+        message = f"{type(error).__name__}: {message}"
+    print(f"tackdown: skill publishing off: {message}", file=sys.stderr, flush=True)
+
+
+def load_skill() -> tuple[str, dict]:
+    """The SKILL.md text served by `resources/read` and its `Skill` entry, computed over the same bytes."""
+    data = skill_bytes()
+    return data.decode("utf-8"), skill_entry(data)
+
+
 def _notifications_off(error: BaseException) -> None:
     message = _one_line(error) or type(error).__name__
     if type(error).__name__ not in message:
@@ -464,7 +480,7 @@ def _notifications_off(error: BaseException) -> None:
 
 
 async def run_session(core: McpCore, sdk: SimpleNamespace, read_stream, write_stream, *,
-                      channel: bool = False, interval: float = CHECK_SECONDS) -> None:
+                      channel: bool = False, interval: float = CHECK_SECONDS, skill: bool = True) -> None:
     """Serve one MCP connection on the given streams, with the inbox check running beside it.
 
     Tools, the resource list and resource reads use only the `Server` constructor. Everything for
@@ -484,7 +500,9 @@ async def run_session(core: McpCore, sdk: SimpleNamespace, read_stream, write_st
              for s in tool_schemas()]
     link = SimpleNamespace(session=None, roots=None, roots_pending=None, roots_generation=0, subscribed=set(),
                            bus=None, updated_event=None, modern_versions=(), modern_channel=False,
-                           client_name=None)
+                           client_name=None, skill=skill,
+                           modern_versions_all=tuple(getattr(sdk.versions, "MODERN_PROTOCOL_VERSIONS", ())
+                                                     if sdk.versions else ()) or ("2026-07-28",))
 
     def remember(ctx) -> None:
         link.session = ctx.session
@@ -519,13 +537,22 @@ async def run_session(core: McpCore, sdk: SimpleNamespace, read_stream, write_st
         is_error, text = await anyio.to_thread.run_sync(core.call, params.name, params.arguments)
         return types.CallToolResult(content=[types.TextContent(text=text)], is_error=is_error)
 
+    published = SimpleNamespace(text=None, entry=None)     # the skill, while publishing is on
+
     async def list_resources(ctx, params):
         remember(ctx)
-        return types.ListResourcesResult(resources=[
-            types.Resource(uri=INBOX_URI, name="inbox", mime_type="text/plain")])
+        listed = [types.Resource(uri=INBOX_URI, name="inbox", mime_type="text/plain")]
+        if published.entry is not None:
+            listed.append(types.Resource(uri=SKILL_URI, name=SKILL_NAME, mime_type=SKILL_MIME_TYPE,
+                                         description=published.entry["frontmatter"]["description"],
+                                         size=published.entry["resources"][0]["size"]))
+        return types.ListResourcesResult(resources=listed)
 
     async def read_resource(ctx, params):
         remember(ctx)
+        if published.entry is not None and str(params.uri) == SKILL_URI:
+            return types.ReadResourceResult(contents=[
+                types.TextResourceContents(uri=SKILL_URI, mime_type=SKILL_MIME_TYPE, text=published.text)])
         if str(params.uri) != INBOX_URI:
             return types.ErrorData(code=types.INVALID_PARAMS, message=f"unknown resource {params.uri}")
         await resolve()
@@ -536,10 +563,60 @@ async def run_session(core: McpCore, sdk: SimpleNamespace, read_stream, write_st
         return types.ReadResourceResult(contents=[
             types.TextResourceContents(uri=INBOX_URI, mime_type="text/plain", text=text)])
 
+    # -- optional: the skill (MCP Skills extension) ----------------------------------
+
+    def skill_result(ctx, body: dict) -> dict:
+        """The 2026-07-28 caching fields on a modern connection; the bare body on a handshake one."""
+        if getattr(ctx, "protocol_version", None) in link.modern_versions_all:
+            return {"resultType": "complete", **body, "ttlMs": SKILL_TTL_MS, "cacheScope": "public"}
+        return body
+
+    async def list_skills(ctx, params):
+        remember(ctx)
+        return skill_result(ctx, {"skills": [published.entry]})
+
+    async def get_skill(ctx, params):
+        remember(ctx)
+        if params.uri != SKILL_URI:
+            return types.ErrorData(code=types.INVALID_PARAMS, message=f"no skill {params.uri}")
+        return skill_result(ctx, {"skill": published.entry})
+
+    def publish_skill(server) -> None:
+        """Register the skill methods and declare the extension. Raises when an SDK part is missing;
+        every fallible step runs before the first change to `server`."""
+        from pydantic import BaseModel
+
+        text, entry = load_skill()
+        if not isinstance(getattr(server, "extensions", None), dict):
+            raise AttributeError("Server.extensions is not available")
+        add_request = server.add_request_handler
+        list_params = types.PaginatedRequestParams
+
+        class GetSkillParams(types.RequestParams):
+            uri: str
+
+        assert issubclass(GetSkillParams, BaseModel)
+        add_request("skills/list", list_params, list_skills)
+        add_request("skills/get", GetSkillParams, get_skill)
+        server.extensions[SKILLS_EXTENSION] = {}
+        published.text, published.entry = text, entry
+
     def make_server(instructions: str | None):
-        return Server("tackdown", instructions=instructions,
-                      on_list_tools=list_tools, on_call_tool=call_tool,
-                      on_list_resources=list_resources, on_read_resource=read_resource)
+        def build():
+            return Server("tackdown", instructions=instructions,
+                          on_list_tools=list_tools, on_call_tool=call_tool,
+                          on_list_resources=list_resources, on_read_resource=read_resource)
+
+        server = build()
+        if link.skill:
+            try:
+                publish_skill(server)
+            except Exception as error:
+                _skill_off(error)
+                link.skill = False
+                published.text = published.entry = None
+                server = build()                   # all or nothing: no skill handler stays registered
+        return server
 
     # -- optional: notifications ------------------------------------------------
 
@@ -660,7 +737,7 @@ async def run_session(core: McpCore, sdk: SimpleNamespace, read_stream, write_st
 
 
 def serve(board_dir: Path | None, actor: str | None, sdk: SimpleNamespace | None = None, *,
-          places: Sequence[str] = (), channel: bool = False,
+          places: Sequence[str] = (), channel: bool = False, skill: bool = True,
           on_resolved: Callable[[Path], None] | None = None, interval: float = CHECK_SECONDS) -> None:
     """Serve MCP on stdio. With `board_dir` None the board is resolved on the first tool call; with
     `actor` None the identity is the client's name, decided after initialisation."""
@@ -669,6 +746,7 @@ def serve(board_dir: Path | None, actor: str | None, sdk: SimpleNamespace | None
 
     async def run() -> None:
         async with sdk.stdio_server() as (read_stream, write_stream):
-            await run_session(core, sdk, read_stream, write_stream, channel=channel, interval=interval)
+            await run_session(core, sdk, read_stream, write_stream, channel=channel, interval=interval,
+                              skill=skill)
 
     sdk.anyio.run(run)

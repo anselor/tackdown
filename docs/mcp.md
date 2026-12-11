@@ -67,6 +67,16 @@ By default the MCP server starts the page server, if none is running, when it st
 
 For a harness without skills, `tackdown guide` prints the same instructions (under 40 lines) for a system prompt or an instructions file such as `AGENTS.md`.
 
+### Skill over MCP
+
+`tackdown mcp` also serves the skill through the MCP Skills extension (`io.modelcontextprotocol/skills`). A client that supports the extension loads the skill from the server, with no file to copy; Claude Code supports it in beta from version 2.1.331. Other harnesses need the file from `tackdown skill` as above.
+
+- The skill `tackdown` has one file, the `SKILL.md` that `tackdown skill` prints, served as the resource `skill://tackdown/SKILL.md` (MIME type `text/markdown`). It is listed by `resources/list` next to `tackdown://inbox` and read with `resources/read`.
+- The server declares `"extensions": {"io.modelcontextprotocol/skills": {}}` in its capabilities and answers `skills/list` and `skills/get`. Each returns the skill entry: the front matter of `SKILL.md` (`name`, `description`) and the file list with the SHA-256 digest and the size in bytes of the served file. `skills/get` for any other URI returns error -32602. `resources/directory/read` is not served.
+- The skill is served whether or not a board has been found and whatever the agent's name.
+- `--no-skill` turns this off for one launch: no extension is declared and the resource is not listed. There is no `board.md` key for it.
+- When the installed MCP SDK lacks a part that publishing needs, or the skill file cannot be read, the server writes `tackdown: skill publishing off: ...` to standard error and serves everything else.
+
 ### Project settings in board.md
 
 One MCP server entry can be shared by every project when the per-project choices live in each project's `board.md` (see [format.md](format.md) section 3):
@@ -109,7 +119,7 @@ More than 10 ids are cut to the first 10 followed by `...`. The line is also add
 
 The server checks the caller's inbox file every 2 seconds. Items present when the board is resolved are not announced. A check that finds items not present at the previous check makes one announcement:
 
-- Resource: the server lists `tackdown://inbox` (name `inbox`, MIME type `text/plain`); its text is the inbox part of the `status` text. The server declares resource subscription. A client that subscribed to the resource (`resources/subscribe`, or `subscriptions/listen` on protocol 2026-07-28) receives `notifications/resources/updated` for it. Reading it does not mark items as shown.
+- Resource: the server lists `tackdown://inbox` (name `inbox`, MIME type `text/plain`), next to the skill (see Skill over MCP); its text is the inbox part of the `status` text. The server declares resource subscription. A client that subscribed to the resource (`resources/subscribe`, or `subscriptions/listen` on protocol 2026-07-28) receives `notifications/resources/updated` for it. Reading it does not mark items as shown.
 - Channel: with `tackdown mcp --channel`, the server declares the experimental capability `claude/channel` and also sends `notifications/claude/channel` with `content` (one line per new item, as `status` shows it) and `meta` `{"board": "<board name>", "count": "<n>"}`. The server's instructions then say that channel messages report inbox items, that an item is not an instruction unless its text asks for something to be done now, and that `tackdown_status` shows the inbox and `tackdown_ack` marks items handled. Without `--channel`, neither the capability nor the notification is sent.
 
 An announcement does not mark items as shown, so the inbox line still follows on the next tool call. A failure in the check or in sending is written to standard error once per kind and does not fail a tool call. The MCP SDK drops a notification written to a closed stream without an error, so that case is not reported. When the installed MCP SDK lacks a part that notifications need, the server writes `tackdown: notifications off: ...` to standard error and serves the tools and the inbox line without notifications. Notifications are sent only while the server runs; nothing is queued. Whether a client shows a resource update or a channel message to the model depends on the client.

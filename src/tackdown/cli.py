@@ -107,6 +107,8 @@ def _build_parser() -> argparse.ArgumentParser:
                                    "Default: channel in board.md (off).")
     channel_opts.add_argument("--no-channel", dest="channel", action="store_const", const=False,
                               help="No claude/channel notifications, whatever board.md says.")
+    p.add_argument("--no-skill", dest="skill", action="store_false",
+                   help="Do not publish the tackdown skill through the MCP Skills extension.")
     return parser
 
 
@@ -172,16 +174,13 @@ def _guide(args: argparse.Namespace) -> int:
 
 def _skill(args: argparse.Namespace) -> int:
     """Print SKILL.md: the packaged copy, else the repository file of a source checkout."""
-    packaged = resources.files("tackdown").joinpath("SKILL.md")
-    source = Path(__file__).resolve().parents[2] / "skills" / "tackdown" / "SKILL.md"
+    from .skill import skill_bytes
+
     try:
-        data = packaged.read_bytes()
+        data = skill_bytes()
     except OSError:
-        try:
-            data = source.read_bytes()
-        except OSError:
-            print("error: the skill file is not available", file=sys.stderr)
-            return 1
+        print("error: the skill file is not available", file=sys.stderr)
+        return 1
     sys.stdout.flush()
     sys.stdout.buffer.write(data)
     sys.stdout.buffer.flush()
@@ -328,7 +327,8 @@ def _mcp(args: argparse.Namespace) -> int:
                 _start_page_server(found)
             if late_channel and not channel:
                 print(mcp_server.LATE_CHANNEL_TEXT, file=sys.stderr, flush=True)
-    mcp_server.serve(board_dir, actor, sdk, places=places, channel=channel, on_resolved=on_resolved)
+    mcp_server.serve(board_dir, actor, sdk, places=places, channel=channel, on_resolved=on_resolved,
+                     skill=args.skill)
     return 0
 
 
