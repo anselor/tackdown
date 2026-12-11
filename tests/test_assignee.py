@@ -281,3 +281,34 @@ def test_version_is_0_2_0_and_changelog_states_compatibility():
     changelog = (Path(__file__).parent.parent / "CHANGELOG.md").read_text()
     assert changelog.splitlines()[2].startswith("## 0.2.0")
     assert "cannot be read by 0.1.0" in changelog
+
+
+# -- mcp notes a page server of another version -------------------------------------------------------
+
+def test_mcp_notes_a_running_server_of_another_version_once(tmp_path, capsys, monkeypatch):
+    from tackdown import cli
+    from tackdown import registry as registries
+
+    monkeypatch.setattr(cli, "_version_noted", False)
+    monkeypatch.setattr(registries, "ensure_server", lambda *a, **k: (None, {"port": 1}, False))
+    monkeypatch.setattr(registries, "server_info", lambda entry: {"tackdown": "0.1.0"})
+    cli._start_page_server(tmp_path)
+    cli._start_page_server(tmp_path)
+    out, err = capsys.readouterr()
+    import tackdown
+    assert out == ""
+    assert err == (f"Note: the running server is tackdown 0.1.0 and this is {tackdown.__version__}; "
+                   "run tackdown serve --stop, then serve again, to use this version.\n")
+
+
+@pytest.mark.parametrize("started, running", [(False, None), (True, "0.1.0")])
+def test_mcp_no_version_note_for_the_same_version_or_a_new_server(tmp_path, capsys, monkeypatch, started, running):
+    import tackdown
+    from tackdown import cli
+    from tackdown import registry as registries
+
+    monkeypatch.setattr(cli, "_version_noted", False)
+    monkeypatch.setattr(registries, "ensure_server", lambda *a, **k: (None, {"port": 1}, started))
+    monkeypatch.setattr(registries, "server_info", lambda entry: {"tackdown": running or tackdown.__version__})
+    cli._start_page_server(tmp_path)
+    assert capsys.readouterr() == ("", "")

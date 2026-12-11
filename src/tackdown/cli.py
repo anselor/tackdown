@@ -281,8 +281,7 @@ def _serve(args: argparse.Namespace) -> int:
         notes.append(f"Note: a server is already running on port {entry['port']}; "
                      f"--port and --host were not used.")
     if not started and info["tackdown"] != __version__:
-        notes.append(f"Note: the running server is tackdown {info['tackdown']} and this is {__version__}; "
-                     f"run tackdown serve --stop, then serve again, to use this version.")
+        notes.append(_version_note(info["tackdown"]))
     for note in notes:
         if getattr(args, "g_json", False):
             print(note, file=sys.stderr)
@@ -291,16 +290,36 @@ def _serve(args: argparse.Namespace) -> int:
     return _serve_result(args, url, started, _project_rows(entry, reg.projects()), "\n".join(lines))
 
 
+def _version_note(running: str) -> str:
+    return (f"Note: the running server is tackdown {running} and this is {__version__}; "
+            f"run tackdown serve --stop, then serve again, to use this version.")
+
+
+_version_noted = False      # the version note of `mcp` is written once per process
+
+
 def _start_page_server(board_dir: Path) -> None:
-    """For `mcp --serve`: what `serve --detach` does. A failure is one line on standard error."""
+    """For `mcp --serve`: what `serve --detach` does. A failure is one line on standard error. A running
+    server of another tackdown version gives the note `serve` prints, once, on standard error."""
+    global _version_noted
     from . import registry as registries
 
     try:
-        registries.ensure_server(registries.Registry(), board_dir, registries.DEFAULT_HOST,
-                                  registries.DEFAULT_PORT)
+        _, entry, started = registries.ensure_server(registries.Registry(), board_dir, registries.DEFAULT_HOST,
+                                                     registries.DEFAULT_PORT)
     except Exception as error:
         message = " ".join(str(error).split()) or type(error).__name__
         print(f"tackdown: page server not started: {message}", file=sys.stderr, flush=True)
+        return
+    if started or _version_noted:
+        return
+    try:
+        running = (registries.server_info(entry) or {}).get("tackdown")
+    except Exception:
+        return
+    if running and running != __version__:
+        _version_noted = True
+        print(_version_note(running), file=sys.stderr, flush=True)
 
 
 def _mcp(args: argparse.Namespace) -> int:

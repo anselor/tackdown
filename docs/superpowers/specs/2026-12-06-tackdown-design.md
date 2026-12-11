@@ -810,7 +810,7 @@ Decided with the owner. The card field `owner` is renamed `assignee`, so that it
 
 ### 21.7 Versions
 
-- The package version is 0.2.0. 0.2 reads boards written by 0.1.0. A board that 0.2 has written cannot be read by 0.1.0, so every tool that uses the board, including a running page server, must be upgraded together (`tackdown serve --stop`, then start it again). The version-mismatch note of `tackdown serve` names both versions.
+- The package version is 0.2.0. 0.2 reads boards written by 0.1.0, except that a name 0.2 does not accept (`all`, or longer than 40 characters) fails `tackdown check` and cannot receive inbox items. A board that 0.2 has written cannot be read by 0.1.0, so every tool that uses the board, including a running page server, must be upgraded together (`tackdown serve --stop`, then start it again). The version-mismatch note of `tackdown serve` names both versions; `tackdown mcp` writes the same note to standard error, once per process, when the page server it reuses reports another version.
 - `CHANGELOG.md` lists the changes of 0.2.0.
 
 ### 21.8 Routing and wording

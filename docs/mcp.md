@@ -51,7 +51,7 @@ With `--as` or `TACKDOWN_AGENT` the name is fixed at start. Otherwise it is deci
 
 The inbox line, the inbox check and notifications start when both the name and the board are known.
 
-By default the MCP server starts the page server, if none is running, when it starts. `serve: off` in `board.md` turns this off for one project; `--no-serve` turns it off for one launch; `--serve` forces it on whatever `board.md` says.
+By default the MCP server starts the page server, if none is running, when it starts. `serve: off` in `board.md` turns this off for one project; `--no-serve` turns it off for one launch; `--serve` forces it on whatever `board.md` says. When a page server is already running and reports a different tackdown version, the MCP server writes one line to standard error, once per process: `Note: the running server is tackdown <version> and this is <version>; run tackdown serve --stop, then serve again, to use this version.` It is not an error, and nothing is written to standard output.
 
 ### Skill
 
