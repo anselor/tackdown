@@ -98,6 +98,30 @@ inbox-question by model, before and after: qwen3.8-27b 3 to 5, qwen3.8-flash-nex
 
 Tool descriptions and parameter help in `ops.py` were not changed in this round.
 
+## Results after the setup changes (2026-12-11)
+
+Self-registering agents, routing of the person's notes to the card owner or the default agent, and `status` beginning with `You are <name>.` Guide unchanged. Same scenarios; 5 runs per cell; pass `20261211T080811Z-you-full`.
+
+| model | start | ask | inbox-info | inbox-do | inbox-question | finish | bug |
+|---|---|---|---|---|---|---|---|
+| qwen3.8-27b | 5/5 | 5/5 | 5/5 | 5/5 | 4/5 | 5/5 | 5/5 |
+| qwen3.8-flash-next | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| gemma-4-31b | not run | not run | not run | not run | not run | not run | not run |
+| glm5.3-flash | 5/5 | 5/5 | 1/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| gpt-oss-120b | 4/5 | 5/5 | 5/5 | 4/5 | 5/5 | 5/5 | 5/5 |
+
+Below-target cells: glm5.3-flash `inbox-info` (1/5): 4 runs added a note or a `next` on TD-3 saying the items were understood. `gemma-4-31b` did not answer the probe completion and was not run.
+
+Three cells were then run 10 times each on three variants of the tool text:
+
+| Variant | glm5.3-flash `inbox-info` | gpt-oss-120b `start` | qwen3.8-27b `start` |
+|---|---|---|---|
+| `status` without the `You are <name>.` line | 7/10 | 7/10 | 8/10 |
+| with the line (the released text) | 9/10 | 8/10 | 8/10 |
+| with the line, and the `edit` `owner` description reworded | 5/10 | 9/10 | 8/10 |
+
+The differences are within run-to-run variation. Over these runs glm5.3-flash `inbox-info` passes about 7 in 10, gpt-oss-120b `start` about 8 in 10 (every failure sets `owner=user`), and qwen3.8-27b `start` about 8 in 10 (every failure adds a note or question that was not asked for). The pass before the `You are <name>.` line, `20261211T070908Z-friction-full`, had glm5.3-flash `inbox-info` at 5/5 and both `start` cells at 3/5.
+
 ## Results with named fields in card text (2026-12-08)
 
 Card rows and the `show` header name every field (`type=bug state=active priority=normal owner=alpha milestone=M1`), and an edit that makes the caller the owner says so in its result. Guide unchanged. Same scenarios; 5 runs per cell; pass `20261208T232229Z-own-full`.
