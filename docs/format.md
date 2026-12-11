@@ -44,7 +44,7 @@ tackdown/
 The writer:
 
 - emits known keys in the fixed order given for each file below;
-- omits keys that are not set or are empty;
+- omits keys that are not set or are empty, except `agents` in `board.md`, which is written as `agents: []` when empty;
 - always double-quotes `title` (card and milestone) and `name` (board);
 - writes other values as plain scalars when they consist of letters, digits, and `_ . : / + -` and spaces, start with a letter, digit or `_`, contain no `: `, and do not end with a space; otherwise it double-quotes them with JSON escapes (non-ASCII characters are kept as they are).
 
@@ -57,14 +57,16 @@ Keys, in write order:
 | `name` | Board name. | yes |
 | `prefix` | Default card id prefix: uppercase letters and digits, starting with a letter. | yes |
 | `human` | Name of the person, addressed as `@name`. | yes |
-| `agents` | List of agent names. | no (empty list) |
-| `default_owner` | Name that receives a question the person writes on a card without an owner, when nobody else is addressed. Must be in `agents`. | yes |
+| `agents` | List of agent names. An agent that acts under a name not in the list is appended to it. | no (empty list) |
+| `default_owner` | The default agent: receives what the person writes on a card without an owner, when nobody else is addressed (section 7). Must be in `agents`. | no; default: the first entry of `agents` |
 | `commit` | `off` or `auto`. | no, default `off` |
 | `project` | Name of the project on the shared page server: 1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit. | no; default: the name of the directory that holds the board directory |
 | `serve` | `off` or `auto`. With `auto`, or when the key is absent, `tackdown mcp` starts the page server as `--serve` does. With `off` it does not. | no, default `auto` |
 | `channel` | `off` or `on`. With `on`, `tackdown mcp` sends channel notifications as `--channel` does. | no, default `off` |
 
-Names are lowercase letters, digits, `-` and `_`, starting with a letter, and unique across `human` and `agents`. `none` is not a valid name, milestone id or label, because `edit` reads it as "clear".
+Names are 1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit, and unique across `human` and `agents`. `none` is not a valid name, milestone id or label, because `edit` reads it as "clear"; `all` is not a valid name, because `ack` reads it as every item.
+
+The default agent is `default_owner` when set, else the first entry of `agents`, else none. `tackdown init` writes `agents` always and `default_owner` only when it is given; a `board.md` that has both keys is written back unchanged. `tackdown check` warns about an agent that owns no card, has written no note and has no inbox items.
 
 `tackdown init` does not write `project`, `serve` or `channel`, and a write never adds them: a `board.md` without them stays byte-for-byte the same. An invalid value is a `board.md` error, for example `board.md: invalid serve 'on': use off, auto`; every command that reads the board, `tackdown check` included, reports it. On `tackdown mcp`, `--serve`/`--no-serve` and `--channel`/`--no-channel` override `serve` and `channel` for that launch. A registered project whose name is `<project>-<n>` because the name was taken keeps that name; it is not renamed when `<project>` becomes free. Versions of tackdown without these keys read a `board.md` that has them without error and ignore them, and when they write `board.md` they keep them but write them in alphabetical order (`channel`, `project`, `serve`) after `commit`, mixed with any other unknown keys.
 
@@ -273,14 +275,14 @@ Example:
 These are computed on read and never stored.
 
 - Open question: a note of kind `question` that no `answer` note references.
-- Mention: `@name` where `name` is the human or a listed agent, compared case-insensitively. The `@` must be at the start of a line or follow whitespace or an opening bracket (`(`, `[`, `{`). Text inside code spans and fenced code blocks is not scanned. `@name` followed by `.` or `/` and a letter (for example `@name.txt`, `@a/b`) is not a mention. Any other `@word` is plain text and is never refused. When an `@word` of four or more characters is within two edits of a known name, the operation succeeds and its output carries a warning: `@alpah is not a known name; did you mean @alpha?`
+- Mention: `@name` where `name` is the human or a listed agent, compared case-insensitively. The `@` must be at the start of a line or follow whitespace or an opening bracket (`(`, `[`, `{`). Text inside code spans and fenced code blocks is not scanned. A `.` inside the word is part of it when a letter, digit, `_` or `-` follows (`@gpt-5.1`); `@name` followed by `.` or `/` and a letter or digit (for example `@name.txt`, `@a/b`) is not a mention of `name`. Any other `@word` is plain text and is never refused. When an `@word` of four or more characters is within two edits of a known name, the operation succeeds and its output carries a warning: `@alpah is not a known name; did you mean @alpha?`
 - Addressees of a note: the names that get an inbox item for it. They are, in this order and without repeats:
   1. every mention in its text;
   2. the author of the question, when the note is an answer;
   3. for every note written by an `edit` that changes the owner: the new owner, and the previous owner when the card was `active` before the edit;
   4. the card's owner after the write, when the card is `active` before or after the write. A `note`, an answer or a submitted action does not change the state, so this is the card's current state.
 
-  Every item points at a note. An `edit` writes notes only for an owner change, for a state change by someone other than the card's owner (see 5.2), and for its `note` argument; an edit that writes no note creates no item. Mentions notify only in notes: an `@name` in a card's description or `Next` notifies nobody and gives no near-miss warning. The note's author is never an addressee. A question with no addressee by rules 1 to 4 is addressed to the human; when the human wrote it, to the card owner, or to `default_owner` when the card has no owner or the human owns it. Any other note with no addressee creates no item; it is on the card.
+  Every item points at a note. An `edit` writes notes only for an owner change, for a state change by someone other than the card's owner (see 5.2), and for its `note` argument; an edit that writes no note creates no item. Mentions notify only in notes: an `@name` in a card's description or `Next` notifies nobody and gives no near-miss warning. The note's author is never an addressee. A note of any kind, or a `change` note, written by the human (on the page or with the human's identity) that has no addressee by rules 1 to 4 is addressed to the card's owner in any state, or to the default agent (section 3) when the card has no owner or the human owns it; with no default agent it has no addressee. A question an agent wrote with no addressee by rules 1 to 4 is addressed to the human. Any other note with no addressee creates no item; it is on the card.
 - Needs you: a card with an open question whose addressees include the human, computed with the card's current state and owner, not those at the time of the question. So it can differ from where the question's inbox item went, in both directions: a question sent to the human because the card was not active stops making the card need the human once the card is `active` with an owner other than the asker (the human's item stays); a question sent to the owner of an `active` card makes the card need the human once the card leaves `active` (the human has no item for it). A question the human wrote never makes a card need the human.
 - Milestone progress: the non-epic cards whose own `milestone` is the milestone, counted by state. Percentage = done / total, rounded to a whole number; 0 when there are no cards.
 - Epic progress: the same count over the epic's children. A child may belong to a different milestone than its epic. An epic is listed under its own milestone.

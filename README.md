@@ -26,31 +26,31 @@ or `pip install "tackdown[mcp]"`. The `mcp` extra is only needed for the MCP ser
 In the project's repository:
 
 ```
-tackdown init --name "My project" --prefix MP --agents claude,codex --default-owner claude
+tackdown init
 ```
 
-This creates `tackdown/`, which you commit with the rest of the project. `--agents` lists the names your agents will use; you are `user` unless you pass `--human NAME`.
+This creates `tackdown/`, which you commit with the rest of the project. The board is named after the directory, card ids get a prefix derived from that name, and each agent is added to the board the first time it uses it. You are `user` unless you pass `--human NAME`; `tackdown init --help` lists the other options.
 
 ## Connect your agent
 
-Register the MCP server once per harness. The server finds the project's board from the directory the agent runs in, so the same entry works for every project. `--as` is the name the agent acts under; it must be one of the board's `--agents`.
+Register the MCP server once per harness. The server finds the project's board from the directory the agent runs in, so the same entry works for every project. The agent's name comes from the harness (`claude`, `codex`, `opencode`, ...); `tackdown mcp --as NAME` overrides it.
 
 **Claude Code**
 
 ```
-claude mcp add --scope user tackdown -- tackdown mcp --as claude
+claude mcp add --scope user tackdown -- tackdown mcp
 ```
 
 **Codex**
 
 ```
-codex mcp add tackdown -- tackdown mcp --as codex
+codex mcp add tackdown -- tackdown mcp
 ```
 
 **opencode**
 
 ```
-opencode mcp add --global tackdown -- tackdown mcp --as opencode
+opencode mcp add --global tackdown -- tackdown mcp
 ```
 
 Other harnesses, the JSON and TOML forms, and running without installing (`uvx`) are in [docs/mcp.md](https://github.com/anselor/tackdown/blob/main/docs/mcp.md).
@@ -85,7 +85,7 @@ On the page you can do three things to a card: change its priority, answer a que
 3. Press **Submit**. Everything is applied in one step.
 4. The agent is told about new items on its next tool call, reads them with `status`, acts on them and acknowledges them.
 
-A note with `@claude` (or any agent's name) lands in that agent's inbox the same way. An item is a report of what changed, not an order: the agent acts on it only when the text asks for something.
+A note on any card reaches the card's owner, or the first agent that joined the board when the card has none; a note with `@claude` (or any agent's name) reaches that agent instead. An item is a report of what changed, not an order: the agent acts on it only when the text asks for something.
 
 ## More
 

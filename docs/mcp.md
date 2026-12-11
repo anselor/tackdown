@@ -2,15 +2,15 @@
 
 ## Registration
 
-The server speaks MCP over stdio and exposes the seven operations as `tackdown_status`, `tackdown_list`, `tackdown_show`, `tackdown_add`, `tackdown_edit`, `tackdown_note`, `tackdown_ack`. Start one server per agent identity: `--as NAME` is required and must be the person's name or an agent listed in `board.md`. The server needs the `mcp` extra (`tackdown[mcp]`, which installs `mcp>=2.3`); `tackdown mcp` exits with an error if the `mcp` package is not installed or if `--as` is missing.
+The server speaks MCP over stdio and exposes the seven operations as `tackdown_status`, `tackdown_list`, `tackdown_show`, `tackdown_add`, `tackdown_edit`, `tackdown_note`, `tackdown_ack`. Each server acts under one name, taken from the harness (see Identity below) or given with `--as NAME`. The server needs the `mcp` extra (`tackdown[mcp]`, which installs `mcp>=2.3`); `tackdown mcp` exits with an error if the `mcp` package is not installed.
 
 The command is the same for every project, because the server finds the board from the working directory (see Board discovery below). Pass `--dir /path/to/project/tackdown` to name one board.
 
 | Harness | Command | Configuration file |
 |---|---|---|
-| Claude Code | `claude mcp add --scope user tackdown -- tackdown mcp --as claude` | `~/.claude.json` (user), `.mcp.json` (project) |
-| Codex | `codex mcp add tackdown -- tackdown mcp --as codex` | `~/.codex/config.toml` |
-| opencode | `opencode mcp add --global tackdown -- tackdown mcp --as opencode` | `~/.config/opencode/opencode.json` (user), `opencode.json` (project) |
+| Claude Code | `claude mcp add --scope user tackdown -- tackdown mcp` | `~/.claude.json` (user), `.mcp.json` (project) |
+| Codex | `codex mcp add tackdown -- tackdown mcp` | `~/.codex/config.toml` |
+| opencode | `opencode mcp add --global tackdown -- tackdown mcp` | `~/.config/opencode/opencode.json` (user), `opencode.json` (project) |
 | Gemini CLI | edit the file | `~/.gemini/settings.json` (user), `.gemini/settings.json` (project) |
 | Cursor | edit the file | `~/.cursor/mcp.json` (user), `.cursor/mcp.json` (project) |
 
@@ -23,7 +23,7 @@ The commands and paths are taken from each harness's documentation as of Decembe
   "mcpServers": {
     "tackdown": {
       "command": "tackdown",
-      "args": ["mcp", "--as", "claude"]
+      "args": ["mcp"]
     }
   }
 }
@@ -34,10 +34,22 @@ Codex, in `~/.codex/config.toml`:
 ```toml
 [mcp_servers.tackdown]
 command = "tackdown"
-args = ["mcp", "--as", "codex"]
+args = ["mcp"]
 ```
 
-Without installing, use `uvx` as the command: `uvx --from "tackdown[mcp]" tackdown mcp --as claude` (in the JSON form, `"command": "uvx"` and `"args": ["--from", "tackdown[mcp]", "tackdown", "mcp", "--as", "claude"]`).
+Without installing, use `uvx` as the command: `uvx --from "tackdown[mcp]" tackdown mcp` (in the JSON form, `"command": "uvx"` and `"args": ["--from", "tackdown[mcp]", "tackdown", "mcp"]`).
+
+### Identity
+
+The name the server acts under is, in this order:
+
+1. `--as NAME`.
+2. `TACKDOWN_AGENT`.
+3. The client's name: `clientInfo.name` from the `initialize` request, lower-cased, every character outside `a-z 0-9 . _ -` replaced by `-`, then the endings `-mcp-client`, `-client`, `-code`, `-cli` and `-agent` removed from the end while one matches. Measured on 2026-12-11: Claude Code 2.1 sends `claude-code` (name `claude`) and Codex 0.174 sends `codex-mcp-client` (`codex`). Other examples: `opencode` gives `opencode`, `gemini-cli-mcp-client` gives `gemini`.
+
+With `--as` or `TACKDOWN_AGENT` the name is fixed at start. Otherwise it is decided once, after initialisation, and does not change while the server runs. A name that is not yet on the board is added to `agents` in `board.md` when the server has both the name and the board (see Identity in [cli.md](cli.md)). When the client sends no name, or the result is not a valid agent name or is the person's name, every tool call returns an error result with the text `no agent name: start the server with "tackdown mcp --as NAME"`. Two sessions of the same harness on one project share one name; start one of them with `--as NAME` to tell them apart.
+
+The inbox line, the inbox check and notifications start when both the name and the board are known.
 
 By default the MCP server starts the page server, if none is running, when it starts. `serve: off` in `board.md` turns this off for one project; `--no-serve` turns it off for one launch; `--serve` forces it on whatever `board.md` says.
 
@@ -81,7 +93,7 @@ channel: on
 4. The same search from `CLAUDE_PROJECT_DIR`, when it is set.
 5. The same search from each directory the client returns for `roots/list`, in order, when the client declares the roots capability.
 
-Steps 1 to 4 are tried at start. `--dir` or `TACKDOWN_DIR` naming a directory without `board.md` is an error at start. When steps 1 to 4 find no board, the server starts anyway, asks the client for its roots once after initialisation and again when the client sends `notifications/roots/list_changed`, and resolves the board on the first tool call from the roots it has. A tool call never waits more than half a second for a roots answer. Until a board is found, every tool call returns an error result with the text `no tackdown/board.md found from <places tried>; run "tackdown init" in the project to create a board`, and the search is repeated on the next call. The `--as` name is matched against the board's names when the board is resolved, and the page server start (the `serve` default or `--serve`) runs then; the tool call that resolves the board then waits for the page server to start (at most 5 seconds).
+Steps 1 to 4 are tried at start. `--dir` or `TACKDOWN_DIR` naming a directory without `board.md` is an error at start. When steps 1 to 4 find no board, the server starts anyway, asks the client for its roots once after initialisation and again when the client sends `notifications/roots/list_changed`, and resolves the board on the first tool call from the roots it has. A tool call never waits more than half a second for a roots answer. Until a board is found, every tool call returns an error result with the text `no tackdown/board.md found from <places tried>; run "tackdown init" in the project to create a board`, and the search is repeated on the next call. The name is matched against the board's names, and added when it is new, when the board is resolved; the page server start (the `serve` default or `--serve`) runs then; the tool call that resolves the board then waits for the page server to start (at most 5 seconds).
 
 ### Inbox line
 
@@ -109,7 +121,7 @@ Claude Code with channels. Channels are a research preview. A server from `.mcp.
   "mcpServers": {
     "tackdown": {
       "command": "tackdown",
-      "args": ["mcp", "--as", "claude", "--channel"]
+      "args": ["mcp", "--channel"]
     }
   }
 }
@@ -126,7 +138,7 @@ Other clients. Leave out `--channel`. A client that supports resource subscripti
   "mcpServers": {
     "tackdown": {
       "command": "tackdown",
-      "args": ["mcp", "--as", "claude"]
+      "args": ["mcp"]
     }
   }
 }

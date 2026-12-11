@@ -5,9 +5,9 @@ Every operation is a shell command and an MCP tool with the same name and argume
 ## Setting up a board
 
 ```
-$ tackdown init --name "Demo" --prefix TD --agents claude,alpha,beta --default-owner claude
+$ tackdown init
 Created board at /path/to/project/tackdown
-Next: tackdown --as claude add "First task"
+Next: tackdown --as NAME add "First task"
 Then: tackdown serve
 
 $ tackdown milestone add M1 "M1: first release" --state active --order 20
@@ -23,7 +23,15 @@ Milestone M1 (active) 0% of 1: todo 1
 Inbox (0): nothing to handle.
 ```
 
-`init` creates `./tackdown/` unless `--dir PATH` is given. `--human NAME` sets the person's name; the default is `user`. Output of every operation is compact plain text; `--json` prints the same data as JSON; [api.md](api.md) lists the keys.
+`init` creates `./tackdown/` unless `--dir PATH` is given. Every option is optional:
+
+- `--name NAME`: the board name. Default: the name of the directory that holds the board directory (`project` above).
+- `--prefix PREFIX`: the card id prefix. Default: derived from the name. Two or more words (split at every character that is not a letter or digit): the first character of each of the first four words; one word: its first two characters; upper-cased. `TD` when the result does not start with a letter or is shorter than two characters. `my-project` gives `MP`, `tackdown` `TA`, `table formatter v2` `TFV`, `2048` `TD`.
+- `--agents A,B`: agent names to list now. Default: none; an agent is added when it first acts (see Identity).
+- `--default-owner NAME`: the default agent, one of `--agents`. Default: the first agent.
+- `--human NAME`: the person's name. Default: `user`.
+
+With `--agents`, the `Next:` line names the default agent in place of `NAME`. Output of every operation is compact plain text; `--json` prints the same data as JSON; [api.md](api.md) lists the keys.
 
 ## Operations
 
@@ -67,12 +75,14 @@ Commands that are not operations: `init`, `serve`, `mcp`, `check`, `guide`, `ski
 
 ## Identity
 
-Operations that write, and `ack`, need an identity. There is no default.
+Operations that write, and `ack`, need an identity. There is no default on the command line.
 
 - Shell: `--as NAME` on the command, or `TACKDOWN_AGENT=NAME` in the environment.
-- MCP: the server is started with `tackdown mcp --as NAME`. It also starts the shared page server unless `serve: off` is set in `board.md` or `--no-serve` is given; the other commands never start a server on their own. Tools take no identity argument.
+- MCP: `tackdown mcp --as NAME`, else `TACKDOWN_AGENT`, else the name the MCP client sends; see [mcp.md](mcp.md). The server also starts the shared page server unless `serve: off` is set in `board.md` or `--no-serve` is given; the other commands never start a server on their own. Tools take no identity argument.
 - `status` and `list` run without an identity; `status` then omits the inbox.
-- `NAME` must be the person's name or an agent listed in `board.md`.
+- `NAME` is matched against the person's name and the agents in `board.md` without regard to case. A name that is not there is added to `agents` (lower-cased) by the first operation that uses it: any write, `ack`, `status`, `list --mine` and `status --wait`. With `commit: auto` that change is committed on its own as `tackdown: agent NAME joined`. The result does not mention it.
+- A valid name is 1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit, and not `none` or `all`. Any other name is refused with one line naming this rule.
+- `owner` values and filters still need a known name, and `@name` in a note notifies only a known name. Acting is the only way a name is added, besides editing `board.md`.
 - The person uses the same commands with `--as` set to the `human` name.
 
 ## Board location and git worktrees
@@ -98,7 +108,7 @@ tackdown never pushes, pulls or changes branches.
 
 ## Checking a board
 
-`tackdown check` validates every file and reference and prints one line per problem as `level: path: message`, or `No problems found.` It exits with 1 when any problem has level `error` and with 0 otherwise. Checked: file syntax, field values, `board.md` (prefix, names, `default_owner` among the agents), unknown owners, milestones and parents, invalid links, duplicate note ids, answers that do not point at a question, inbox files and items that point at nothing, and `views.json`. A warning is given for a link path that does not exist, for an epic that is `done` with unfinished children, and for a `.gitignore` that lacks a line `tackdown init` now writes (`.lock*`, `.draft.json`, `*.tmp-*`); the warning names the lines to add and the file is not changed.
+`tackdown check` validates every file and reference and prints one line per problem as `level: path: message`, or `No problems found.` It exits with 1 when any problem has level `error` and with 0 otherwise. Checked: file syntax, field values, `board.md` (prefix, names, `default_owner` among the agents), unknown owners, milestones and parents, invalid links, duplicate note ids, answers that do not point at a question, inbox files and items that point at nothing, and `views.json`. A warning is given for a link path that does not exist, for an epic that is `done` with unfinished children, for an agent in `agents` that owns no card, has written no note and has no inbox items (`agent NAME has no cards, notes or inbox items`), and for a `.gitignore` that lacks a line `tackdown init` now writes (`.lock*`, `.draft.json`, `*.tmp-*`); the warning names the lines to add and the file is not changed.
 
 ## Claude Code hook
 

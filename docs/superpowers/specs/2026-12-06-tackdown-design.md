@@ -147,6 +147,9 @@ blockers.
 - `agents`: the fixed list of agent names. Owners and `@mentions` must be the
   human or a listed agent.
 - `default_owner`: receives items for cards that have no owner.
+
+Section 20 makes `agents` and `default_owner` optional, adds agents when they
+first act, and defines the default agent.
 - `commit`: `off` (default) or `auto`. See section 10.
 
 ### 6.3 Milestone file
@@ -255,7 +258,8 @@ One table of operations defines the Python API methods, the commands, and the
 MCP tools. Names and arguments are the same on all three.
 
 Identity: `--as NAME` or `TACKDOWN_AGENT`. The MCP server is started with
-`tackdown mcp --as NAME`, so a model never passes its own name. Operations
+`tackdown mcp --as NAME`, so a model never passes its own name (section 20.3
+adds the MCP client's name as a fallback). Operations
 that write are refused without an identity; there is
 no default. The person uses the same commands with `--as` set to the `human`
 name and may run any operation from a terminal.
@@ -325,6 +329,9 @@ An item is created for a recipient when
 - a card is handed to them or taken from them.
 
 Answering a question removes the matching item from the answerer's inbox.
+
+Section 15.1 replaces these rules; section 20.5 changes where what the person
+writes goes when nobody is addressed.
 
 ### 8.2 The person's queue
 
@@ -502,7 +509,7 @@ A note, an edit or a submitted action creates an inbox item for:
 
 Every item points at a note. An edit that changes the state, made by someone other than the card's owner, writes a `change` note so that rule 4 can apply. Mentions notify only in notes, not in a card's description or next step.
 
-The author never receives an item. A question that reaches nobody by rules 1 to 4 goes to the person; if the person wrote it, to the card's owner, else to `default_owner`. Any other note or change that reaches nobody creates no item; it is on the card.
+The author never receives an item. A question that reaches nobody by rules 1 to 4 goes to the person; if the person wrote it, to the card's owner, else to `default_owner`. Any other note or change that reaches nobody creates no item; it is on the card. (Replaced by 20.5 for everything the person writes.)
 
 "Needs you" on the page is unchanged: an open question addressed to the person by mention or by the fallback.
 
@@ -590,7 +597,7 @@ Decided with the owner. Where this section differs from earlier sections, this s
 
 - No option names the project. The board is found in this order: `--dir`; `TACKDOWN_DIR`; the search from the working directory (git main checkout, then upward); the same search from `CLAUDE_PROJECT_DIR` when that variable is set; the same search from each directory the client returns for `roots/list`, in order, when the client declares the roots capability.
 - The first four are tried at start. When they find no board the MCP server still starts, asks for roots after initialisation, and resolves the board on the first tool call. When no board is found, every tool call returns an error result with the text `no tackdown/board.md found from <places tried>; run "tackdown init" in the project to create a board` and the search is repeated on the next call.
-- The name given with `--as` is matched against the board when the board is resolved. the `serve` start (16.3) runs when the board is resolved.
+- The name given with `--as` is matched against the board when the board is resolved. the `serve` start (16.3) runs when the board is resolved. Section 20.3 makes `--as` optional.
 - `--dir` or `TACKDOWN_DIR` naming a directory without a board is still an error at start.
 
 ### 17.2 Inbox line in tool results
@@ -628,7 +635,7 @@ Three optional keys in the `board.md` front matter, written after `commit` in th
 | `serve` | `off` or `auto`. With `auto`, `tackdown mcp` does what `--serve` does (16.3). | `auto` (changed from `off` on 2026-12-11) |
 | `channel` | `off` or `on`. With `on`, `tackdown mcp` does what `--channel` does (17.3). | `off` |
 
-- `tackdown init` does not write these keys. A `board.md` without them is unchanged by any write.
+- `tackdown init` does not write these keys. A `board.md` without them is unchanged by any write. Section 20.1 makes every option of `tackdown init` optional.
 - An invalid value is a `board.md` error like any other invalid field: the message names the file, the key and the allowed values, and `tackdown check` reports it.
 
 ### 18.2 Precedence
@@ -683,3 +690,51 @@ Decided with the owner. Where this section differs from earlier sections, this s
 
 - When `checkouts` has two or more entries, the header shows a select (accessible name "Checkout") of `<dir> (<branch>)` or `<dir>` with the current entry selected. Choosing another entry opens `/p/<name>/` of that entry on the same server. With fewer entries the select is hidden.
 - Browser storage keys stay per registered name (16.4).
+
+## 20. Addendum 2026-12-11: lower setup friction
+
+Decided with the owner. Where this section differs from earlier sections (6.2, 8.1, 15.1, 17, 18), this section applies.
+
+### 20.1 `tackdown init` without arguments
+
+- Every option is optional: `--name`, `--prefix`, `--agents`, `--default-owner`, `--human`.
+- `name` default: the name of the directory that holds the board directory.
+- `prefix` default, derived from `name`: the name is split into words at every character that is not a letter or digit. Two or more words: the first character of each of the first four words. One word: its first two characters. Upper-cased. When the result does not start with a letter, is shorter than two characters or is not a valid prefix (uppercase ASCII letters and digits): `TD`. Examples: `my-project` -> `MP`, `tackdown` -> `TA`, `table formatter v2` -> `TFV`, `2048` -> `TD`, `Über` -> `TD`.
+- `agents` default: empty list. `default_owner` default: absent. `human` default: `user`.
+- `board.md`: `agents` may be an empty list and is always written (`agents: []` when empty); `default_owner` is optional and omitted when not given. Files with both keys stay valid and are written back unchanged.
+- The `Next:` line of `init` names the default agent (20.4) when there is one, else `NAME`: `Next: tackdown --as NAME add "First task"`.
+
+### 20.2 Agents register themselves
+
+- A name is valid as an agent name when it is 1 to 40 characters of `a-z 0-9 . _ -`, starts with a letter or digit, and is not `none`, `all` or the board's `human` name. The same rule applies to the `human` name and to the names `init` accepts. Names are matched without regard to case and stored lower-cased.
+- When an operation is given an identity (`--as`, `TACKDOWN_AGENT`, `actor=` in the Python API, the MCP server's identity) that is valid, is not the person and is not in `agents`, the name is appended to `agents` in `board.md` under the board lock, and the operation proceeds. This applies to `add`, `edit`, `note`, `ack`, `status` and `status --wait` with an identity, and `list` with `mine`. `list` without `mine` and `show` do not use the identity and add nothing. The MCP server does it when it has both a board and an identity (at start, or when the board or the identity is resolved later).
+- An invalid name is refused with one line naming the rule: `invalid name 'Bad Name': use 1 to 40 characters from a-z 0-9 . _ -, starting with a letter or digit`.
+- With `commit: auto`, the `board.md` change is committed on its own, right after it is written and before the operation's own write, with the message `tackdown: agent <name> joined`. A failed commit adds a warning to the result of a write or `ack`; `status` and `list` drop it, and the next committed write includes `board.md`.
+- Unchanged: `owner=<name>` and filters still require a known name (the person or an agent in `agents`) and list the known names on error; `@name` in a note is a mention only for a known name, with the existing near-miss warning. Acting is the only way a name is added, besides editing `board.md`.
+- Mentions accept the wider names: a `.` inside the word is part of it when a letter, digit, `_` or `-` follows (`@gpt-5.1`), and the word may start with a digit. `@name` followed by `.` or `/` and a letter or digit is still not a mention of `name`.
+- `tackdown check` warns about an agent in `agents` that owns no card, has written no note and has no inbox file or an empty one: `agent <name> has no cards, notes or inbox items` (level `warning`, path `board.md`). The `default_owner`, when set, is not exempt.
+- The operation result does not announce the registration.
+
+### 20.3 `tackdown mcp` without `--as`
+
+- Identity order for `tackdown mcp`: `--as NAME`; `TACKDOWN_AGENT`; the MCP client's name.
+- Client name: `clientInfo.name` from the `initialize` request, lower-cased, every character outside `a-z 0-9 . _ -` replaced by `-`, then these suffixes removed repeatedly from the end while one matches: `-mcp-client`, `-client`, `-code`, `-cli`, `-agent`. Measured on 2026-12-11: Claude Code 2.1 sends `claude-code` (-> `claude`), Codex 0.174 sends `codex-mcp-client` (-> `codex`). `opencode` -> `opencode`, `gemini-cli-mcp-client` -> `gemini`.
+- The client name is read through the MCP SDK's public `ServerSession.client_params` (`InitializeRequestParams.client_info.name`), which on the 2026-07-28 protocol holds the client info of the request envelope.
+- When the result is not a valid agent name (20.2), is the board's `human` name, or no client name was sent, every tool call returns an error result: `no agent name: start the server with "tackdown mcp --as NAME"`.
+- `tackdown mcp` no longer exits at start for a missing `--as`. With `--as` or `TACKDOWN_AGENT` the identity is fixed at start as before. Otherwise it is resolved once, after `notifications/initialized` or at the first tool call or resource read, whichever comes first, and does not change for the life of the server.
+- Registration (20.2), the inbox line, the inbox check and notifications start when both identity and board are known. The channel capability and the channel `instructions` are part of the `initialize` result, so they are decided at start from `--channel` and `board.md` as in 17.3 and 18.2; their text does not depend on the identity.
+
+### 20.4 Default agent
+
+- The default agent is `default_owner` when set, else the first entry of `agents`, else none.
+- `default_owner`, when set, must be in `agents`.
+
+### 20.5 What the person writes always reaches an agent
+
+Replaces the last sentence of the routing rules in 15.1 for what the person writes.
+
+- For a note of any kind or a `change` note written by the person (from the page's submitted batch, or from the command line or API with the person's identity): after rules 1 to 4 of 15.1, when no recipient was found, the item goes to the card's owner, in any state; when the card has no owner or the person owns it, to the default agent (20.4); when there is none, to nobody.
+- For a question written by an agent that reaches nobody by rules 1 to 4: to the person.
+- Any other note written by an agent that reaches nobody creates no item.
+- The author never receives an item.
+- `needs_human` and the page's "needs you" mark are unchanged: an open question whose addressees include the person. The person is an addressee only by a mention, as the asker of an answered question, by rules 3 and 4, or as the fallback for an agent's question; none of these changed, so the mark still agrees with routing.

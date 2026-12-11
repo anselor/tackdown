@@ -55,6 +55,6 @@ In a shell:
 As MCP tools:
 - The tools are `tackdown_status`, `tackdown_list`, `tackdown_show`, `tackdown_add`, `tackdown_edit`, `tackdown_note`, `tackdown_ack`.
 - Every argument is a string. Lists such as `labels` and `items` are comma-separated.
-- Your identity is fixed when the server is started with `tackdown mcp --as NAME`. Tools take no identity argument.
+- Your identity is fixed when the server starts: `tackdown mcp --as NAME`, else `TACKDOWN_AGENT`, else the harness's client name. Tools take no identity argument.
 
 Commands for the person, not for agents: `init`, `serve`, `mcp`, `check`, `guide`, `skill`, `milestone add`, `milestone edit`.

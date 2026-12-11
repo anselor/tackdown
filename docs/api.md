@@ -400,7 +400,7 @@ With `commit: auto` and no git repository the warning reads:
 
 ### 1.11 `init`
 
-`tackdown init --name Demo --prefix TD --agents alpha,beta --default-owner alpha --json` prints the absolute path of the new board directory:
+`tackdown init --json` (every option of `init` is optional; see [cli.md](cli.md)) prints the absolute path of the new board directory:
 
 ```
 {
@@ -825,7 +825,7 @@ When none is found it raises `BoardError`. `cwd` defaults to the current directo
 
 ### 3.2 Board methods
 
-Choice arguments (`state`, `type`, `priority`, `kind`, names) are matched without regard to case and returned in canonical form. A bad value raises `BadRequest` and names the accepted values. Methods that write take the board lock, wait up to 10 seconds for it, and write each file atomically. `actor` must be a name in `board.md` (the person or an agent).
+Choice arguments (`state`, `type`, `priority`, `kind`, names) are matched without regard to case and returned in canonical form. A bad value raises `BadRequest` and names the accepted values. Methods that write take the board lock, wait up to 10 seconds for it, and write each file atomically. `actor` is matched against the person and the agents in `board.md`. A valid name that is not there (1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit, not `none` or `all`) is appended to `agents`, lower-cased, under the board lock, and the call proceeds; with `commit: auto` that change is committed on its own as `tackdown: agent <name> joined`, and a failed commit adds a warning to the result of a write or `ack`. This happens in `add`, `edit`, `note`, `ack`, `status` with an `actor`, `list` with `mine` and `wait_for_inbox`; `list` without `mine` does not use `actor`. An invalid name raises `BadRequest` naming the rule. `owner` and the `owner` filter still need a known name.
 
 | Method | Returns |
 |---|---|
@@ -926,8 +926,10 @@ Defined in `tackdown.model` and exported from `tackdown`. The fields of `Card`, 
 | | `batch` | `bool` | As 1.1. |
 | | `card` (property) | `str` | Card id part of `id`. |
 | | `note` (property) | `str` | Note id part of `id`. |
-| `BoardConfig` | `name`, `prefix`, `human`, `default_owner` | `str` | As `board.md`. |
-| | `agents` | `list[str]` | |
+| `BoardConfig` | `name`, `prefix`, `human` | `str` | As `board.md`. |
+| | `agents` | `list[str]` | Default `[]`. |
+| | `default_owner` | `str` or `None` | `None` when not set in `board.md`. |
+| | `default_agent` (property) | `str` or `None` | `default_owner`, else the first agent, else `None`. |
 | | `commit` | `str` | `off` or `auto`. Default `off`. |
 | | `summary` | `str` | Default `""`. |
 | | `extra` | `dict` | Unknown keys. |
@@ -972,7 +974,7 @@ Errors from the operating system (`OSError`) are not wrapped.
 
 ## 4. MCP tools
 
-`tackdown mcp --as NAME` serves seven tools over stdio: `tackdown_status`, `tackdown_list`, `tackdown_show`, `tackdown_add`, `tackdown_edit`, `tackdown_note` and `tackdown_ack`. The parameters are those of the command line operations. Every parameter is a string. The server coerces numbers, `yes`/`no` flags and comma-separated lists itself. A tool returns the plain text of the operation (section 1), not JSON. A failed call returns the one-line error message with the error flag set. `check`, `init` and the milestone commands are not tools.
+`tackdown mcp` serves seven tools over stdio: `tackdown_status`, `tackdown_list`, `tackdown_show`, `tackdown_add`, `tackdown_edit`, `tackdown_note` and `tackdown_ack`. The parameters are those of the command line operations. Every parameter is a string. The server coerces numbers, `yes`/`no` flags and comma-separated lists itself. A tool returns the plain text of the operation (section 1), not JSON. A failed call returns the one-line error message with the error flag set. `check`, `init` and the milestone commands are not tools.
 
 ### 4.1 Board discovery
 
@@ -982,7 +984,7 @@ Errors from the operating system (`OSError`) are not wrapped.
 - When they find no board, the server starts and sends `roots/list` once after the client's `notifications/initialized`, and again after each `notifications/roots/list_changed`, when the client declares the roots capability. The answer is kept. The board is resolved on the first tool call or resource read from the kept roots. A call never sends `roots/list` itself; while the first request is unanswered, a call waits for it at most 0.5 seconds. A request that gets no answer within 5 seconds is logged once and not repeated until the client sends `notifications/roots/list_changed`.
 - A directory in the search that cannot be read is listed as tried and skipped.
 - Until a board is found, every tool call returns an error result with the text `no tackdown/board.md found from <places tried>; run "tackdown init" in the project to create a board`. `<places tried>` lists the directories searched, comma-separated. The search is repeated on the next call.
-- The `--as` name is matched against the board when the board is resolved. A board found at start with an unknown name is an error at start; a board found later with an unknown name gives that error as the tool result, and the search is repeated on the next call.
+- The name (4.5) is matched against the board, and added to `agents` when it is new, once both the board and the name are known. With `--as` or `TACKDOWN_AGENT`, a board found at start with an invalid name is an error at start; a board found later with an invalid name gives that error as the tool result.
 - The page server start (default, or `--serve`) runs when the board is resolved: at start, or during the first tool call that finds the board. That call returns after the page server has started or failed to start (at most 5 seconds).
 
 ### 4.2 Inbox line
@@ -1024,3 +1026,11 @@ Claude Code: channels are a research preview. A server configured in `.mcp.json`
 | Channel | `--channel` | `--no-channel` | `channel: on` in `board.md` turns it on; default off |
 
 The two options of a pair cannot be given together (exit code 2). `board.md` is read when the board is resolved: at start, or on the first tool call that finds it. At start, an invalid `board.md` is an error. Read late, `serve` (default `auto`) starts the page server during that tool call; `channel: on` cannot be applied, because the capability is declared when the session starts, so the channel stays off and this line is written to standard error: `tackdown: board.md sets channel: on, but the board was found after the MCP session started, so the channel capability could not be declared and the channel stays off; start tackdown mcp with --channel to turn it on`. A failure while applying the late settings is written once as `tackdown: board settings failed: <message>` and does not fail the tool call.
+
+### 4.5 Identity
+
+The name the server acts under is `--as NAME`, else `TACKDOWN_AGENT`, else the client's name. With `--as` or `TACKDOWN_AGENT` it is fixed at start.
+
+Otherwise the server reads `clientInfo.name` through the SDK's `ServerSession.client_params` (the `initialize` request's params; on the 2026-07-28 protocol, the client info of the request envelope) on the first request or notification that carries it, and decides the name once: after `notifications/initialized`, or at the first tool call or resource read, whichever comes first. It does not change for the life of the server. The name is `clientInfo.name` lower-cased, with every character outside `a-z 0-9 . _ -` replaced by `-`, then `-mcp-client`, `-client`, `-code`, `-cli` and `-agent` removed from the end while one matches: `claude-code` gives `claude`, `codex-mcp-client` `codex`, `gemini-cli-mcp-client` `gemini`, `opencode` `opencode`.
+
+When no client name was sent, or the result is not a valid agent name (3.2) or equals the board's `human`, every tool call returns an error result with the text `no agent name: start the server with "tackdown mcp --as NAME"`, and a resource read returns that text as an error. The inbox line, the inbox check and notifications start when both the name and the board are known; the channel capability and `instructions` are decided at start as in 4.3.
