@@ -18,6 +18,7 @@ Created TD-1
 TD-1 type=bug state=todo priority=high milestone=M1 | Validate the config file on load
 
 $ tackdown --as claude status
+You are claude.
 Cards: todo 1
 Milestone M1 (active) 0% of 1: todo 1
 Inbox (0): nothing to handle.

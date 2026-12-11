@@ -760,3 +760,9 @@ Replaces the last sentence of the routing rules in 15.1 for what the person writ
 - `tackdown mcp --no-skill` turns publishing off: no extension is declared, the resource is not listed and the methods are not registered. There is no `board.md` key.
 - Set-up is all-or-nothing: when the SDK lacks a part it needs (`Server.extensions`, `add_request_handler`) or `SKILL.md` cannot be read or lacks `name: tackdown` and a description, nothing of the skill is registered, one line `tackdown: skill publishing off: <message>` goes to standard error, and the tools, the inbox line and notifications work as without the skill.
 - Tool text, `guide.md` and `SKILL.md` content are unchanged.
+
+### 20.8 `status` names the caller
+
+- When `status` is given an identity, its text begins with one line, `You are <name>.`, where `<name>` is the stored name (the person's name for the person, a new agent's lower-cased name). The existing lines follow unchanged. Without an identity the line is absent.
+- `status --json` has a top-level key `you`: the stored name, or `null` without an identity. `Status.you` in the Python API holds the same value.
+- The MCP `tackdown_status` result carries the line. The `tackdown://inbox` resource text, the `Inbox:` line, `watch` output and the channel content do not change.

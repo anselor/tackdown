@@ -97,7 +97,7 @@ def test_status_text_shows_inbox_grouped_by_batch(board):
     board.note(a.id, "@alpha please look", actor="claude")
     data, text = run_op(board, "status", {}, "alpha")
     lines = text.splitlines()
-    assert len(data["inbox"]) == 3 and set(data) == {"summary", "counts", "milestones", "no_milestone", "inbox", "problems"}
+    assert len(data["inbox"]) == 3 and set(data) == {"you", "summary", "counts", "milestones", "no_milestone", "inbox", "problems"}
     assert "Inbox (3):" in lines
     at = lines.index(next(l for l in lines if l.startswith("From user, submitted ")))
     assert lines[at].endswith(":")

@@ -103,6 +103,7 @@ Command: `tackdown --as NAME status --json`. `--as` is optional.
 
 | Key | Type | Meaning |
 |---|---|---|
+| `you` | string or null | The stored name of the `--as` identity (the person's name for the person). `null` when no identity was given. The text output then begins with `You are <name>.` |
 | `summary` | string | Board summary from `board.md`; `""` when not set. |
 | `counts` | object | Cards per state, epics excluded. All five states are present. |
 | `milestones` | array | One entry per milestone, sorted by `order` then `id`. |
@@ -117,6 +118,7 @@ Example:
 
 ```
 {
+  "you": "user",
   "summary": "",
   "counts": {
     "todo": 1,
@@ -849,7 +851,7 @@ Choice arguments (`state`, `type`, `priority`, `kind`, names) are matched withou
 
 **`needs_human(card, config=None)`**: `True` when an open question on the card is addressed to the person, by the addressee rules of docs/format.md section 7 applied to the card's current state and owner, so it follows later state and owner changes (see Needs you there). A question is addressed to the names it mentions and to the owner of an `active` card; when that reaches nobody it goes to the person, or, when the person wrote it, to the card owner and then the default agent (`default_owner`, else the first agent).
 
-**`status(actor=None)`**: `actor` selects the inbox; with `None`, `Status.inbox` is `None`. `config` and `loaded` (the pair returned by `store.read_cards()`) let a caller that has them already skip the read. Unreadable files are listed in `Status.problems`, not raised.
+**`status(actor=None)`**: `actor` selects the inbox and sets `Status.you` to the stored name; with `None`, `Status.inbox` and `Status.you` are `None`. `config` and `loaded` (the pair returned by `store.read_cards()`) let a caller that has them already skip the read. Unreadable files are listed in `Status.problems`, not raised.
 
 **`list(...)`**: filters as in 1.3, with `mine` a boolean (it needs `actor`) and `offset` and `count` integers. `count` below 1 or `offset` below 0 raises `BadRequest`. `milestone` and `parent` must exist, otherwise `NotFound`.
 
@@ -903,6 +905,7 @@ Defined in `tackdown.board`. `Result`, `AckResult` and `MilestoneResult` are not
 | | `inbox` | `list[InboxItem]` or `None` | |
 | | `problems` | `list[str]` | |
 | | `no_milestone` | `list[tuple[Card, Progress]]` | Default `[]`. |
+| | `you` | `str` or `None` | The caller's stored name; `None` without `actor`. Default `None`. |
 | `CardPage` | `cards` | `list[Card]` | |
 | | `total` | `int` | |
 | | `offset` | `int` | |

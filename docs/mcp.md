@@ -2,7 +2,7 @@
 
 ## Registration
 
-The server speaks MCP over stdio and exposes the seven operations as `tackdown_status`, `tackdown_list`, `tackdown_show`, `tackdown_add`, `tackdown_edit`, `tackdown_note`, `tackdown_ack`. Each server acts under one name, taken from the harness (see Identity below) or given with `--as NAME`. The server needs the `mcp` extra (`tackdown[mcp]`, which installs `mcp>=2.3`); `tackdown mcp` exits with an error if the `mcp` package is not installed.
+The server speaks MCP over stdio and exposes the seven operations as `tackdown_status`, `tackdown_list`, `tackdown_show`, `tackdown_add`, `tackdown_edit`, `tackdown_note`, `tackdown_ack`. Each server acts under one name, taken from the harness (see Identity below) or given with `--as NAME`. The text of `tackdown_status` begins with `You are <name>.` The server needs the `mcp` extra (`tackdown[mcp]`, which installs `mcp>=2.3`); `tackdown mcp` exits with an error if the `mcp` package is not installed.
 
 The command is the same for every project, because the server finds the board from the working directory (see Board discovery below). Pass `--dir /path/to/project/tackdown` to name one board.
 

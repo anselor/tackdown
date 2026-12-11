@@ -163,7 +163,7 @@ def run_op(board: Board, name: str, args: Mapping[str, object], actor: str | Non
     if op.name == "status":
         status = board.status(actor=actor)
         data = asdict(status)
-        keys = ("summary", "counts", "milestones", "no_milestone", "inbox", "problems")
+        keys = ("you", "summary", "counts", "milestones", "no_milestone", "inbox", "problems")
         return {k: data[k] for k in keys}, render_status(status)
     if op.name == "list":
         page = board.list(**given, actor=actor)

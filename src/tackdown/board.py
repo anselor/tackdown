@@ -81,6 +81,7 @@ class Status:
     inbox: list[InboxItem] | None
     problems: list[str]
     no_milestone: list[tuple[Card, Progress]] = field(default_factory=list)
+    you: str | None = None                          # the caller's stored name (design 20.8)
 
 
 @dataclass
@@ -286,7 +287,8 @@ class Board:
             except BoardError as error:
                 problems.append(str(error))
                 inbox = []
-        return Status(config.summary, _progress(work).counts, milestones, inbox, problems, no_milestone)
+        return Status(config.summary, _progress(work).counts, milestones, inbox, problems, no_milestone,
+                      actor)
 
     def list(self, *, state: str | None = None, type: str | None = None, owner: str | None = None,
              milestone: str | None = None, parent: str | None = None, label: str | None = None,

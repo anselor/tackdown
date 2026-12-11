@@ -70,7 +70,7 @@ def _inbox_lines(items: list[InboxItem]) -> list[str]:
 
 
 def render_status(status: Status) -> str:
-    lines = []
+    lines = [] if status.you is None else [f"You are {one_line(status.you)}."]
     if status.summary:
         lines.append(status.summary)
     lines.append(f"Cards: {_counts(status.counts)}")
