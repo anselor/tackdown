@@ -14,8 +14,8 @@ class BoardConfig:
     name: str
     prefix: str
     human: str
-    agents: list[str]
-    default_owner: str
+    agents: list[str] = field(default_factory=list)
+    default_owner: str | None = None  # None: not set in board.md, and not written
     commit: str = "off"
     summary: str = ""
     extra: dict = field(default_factory=dict)
@@ -26,6 +26,11 @@ class BoardConfig:
     @property
     def names(self) -> list[str]:
         return [self.human] + list(self.agents)
+
+    @property
+    def default_agent(self) -> str | None:
+        """`default_owner` when set, else the first agent, else None."""
+        return self.default_owner or (self.agents[0] if self.agents else None)
 
 
 @dataclass

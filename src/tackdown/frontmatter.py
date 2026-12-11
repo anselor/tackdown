@@ -65,13 +65,14 @@ def _parse_value(raw: str, number: int, fail, item_pattern: re.Pattern) -> "str 
 
 
 def emit(meta: dict, body: str, order: Sequence[str], quoted: Collection[str] = (),
-         wide: Collection[str] = ()) -> str:
+         wide: Collection[str] = (), keep_empty: Collection[str] = ()) -> str:
+    """Front matter and body. Empty values are left out, except an empty list of a `keep_empty` key."""
     keys = [k for k in order if k in meta]
     keys += sorted(k for k in meta if k not in order)
     out = ["---\n"]
     for key in keys:
         value = meta[key]
-        if value is None or value == "" or value == []:
+        if value is None or value == "" or (value == [] and key not in keep_empty):
             continue
         if isinstance(value, list):
             for item in value:

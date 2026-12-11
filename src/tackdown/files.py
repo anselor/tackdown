@@ -205,7 +205,7 @@ def parse_board(text: str, source: str) -> BoardConfig:
         prefix=_scalar(meta, "prefix", source, required=True),
         human=_scalar(meta, "human", source, required=True),
         agents=_list(meta, "agents", source),
-        default_owner=_scalar(meta, "default_owner", source, required=True),
+        default_owner=_scalar(meta, "default_owner", source),
         commit=_choice(meta, "commit", ("off", "auto"), source, default="off"),
         summary=_free_text(rest),
         extra=extra,
@@ -234,7 +234,8 @@ def emit_board(cfg: BoardConfig) -> str:
     meta = {"name": cfg.name, "prefix": cfg.prefix, "human": cfg.human, "agents": cfg.agents,
             "default_owner": cfg.default_owner, "commit": cfg.commit,
             "project": cfg.project, "serve": cfg.serve, "channel": cfg.channel, **cfg.extra}
-    return frontmatter.emit(meta, cfg.summary + "\n" if cfg.summary else "", BOARD_ORDER, quoted=("name",))
+    return frontmatter.emit(meta, cfg.summary + "\n" if cfg.summary else "", BOARD_ORDER, quoted=("name",),
+                            keep_empty=("agents",))
 
 
 def parse_inbox(text: str, source: str) -> list[InboxItem]:

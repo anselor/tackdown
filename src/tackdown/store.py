@@ -23,7 +23,11 @@ GUARD_STALE_SECONDS = 10
 GITIGNORE_LINES = (".lock*", ".draft.json", "*.tmp-*")
 _CARD_ID = re.compile(r"[A-Z][A-Z0-9]*-[1-9][0-9]*")
 _MILESTONE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-_NAME = re.compile(r"[a-z][a-z0-9_-]*")
+_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,39}")
+NAME_RULE = "use 1 to 40 characters from a-z 0-9 . _ -, starting with a letter or digit"
+RESERVED_NAMES = ("none", "all")
+_WORD_SPLIT = re.compile(r"[^\w]|_")
+DEFAULT_PREFIX = "TD"
 _PREFIX = re.compile(r"[A-Z][A-Z0-9]*")
 
 
@@ -78,32 +82,55 @@ def _utc_now() -> str:
 
 
 def name_problem(value: str) -> str | None:
+    """Why `value` cannot be a person or agent name, or None. Names are stored lower-cased."""
     if not _NAME.fullmatch(value):
-        return "use lowercase letters, digits, '-' and '_', starting with a letter"
+        return NAME_RULE
     if value == "none":
         return "it means clear; choose another name"
+    if value == "all":
+        return "it means every item; choose another name"
     return None
 
 
 def _check_name(value: str, label: str) -> None:
-    if not _NAME.fullmatch(value):
-        raise BadRequest(f"invalid {label} {value!r}: use lowercase letters, digits, '-' and '_', starting with a letter")
-    if value == "none":
-        raise BadRequest(f"invalid {label} 'none': it means clear; choose another name")
+    problem = name_problem(value)
+    if problem:
+        raise BadRequest(f"invalid {label} {value!r}: {problem}")
 
 
-def init_board(root: Path, *, name: str, prefix: str, human: str = "user",
-               agents: Sequence[str], default_owner: str) -> "Store":
+def derive_prefix(name: str) -> str:
+    """The card id prefix for a board name (design 20.1): initials of up to four words, or the
+    first two characters of a single word, upper-cased; TD when that is not a valid prefix."""
+    words = [w for w in _WORD_SPLIT.split(name) if w]
+    if len(words) >= 2:
+        prefix = "".join(w[0] for w in words[:4])
+    else:
+        prefix = words[0][:2] if words else ""
+    prefix = prefix.upper()
+    if len(prefix) < 2 or not _PREFIX.fullmatch(prefix):
+        return DEFAULT_PREFIX
+    return prefix
+
+
+def init_board(root: Path, *, name: str | None = None, prefix: str | None = None, human: str = "user",
+               agents: Sequence[str] = (), default_owner: str | None = None) -> "Store":
+    """Create a board. `name` defaults to the name of the directory that holds `root`, `prefix`
+    to one derived from the name."""
     root = Path(root)
     if _is_board(root):
         raise BadRequest(f"a board already exists at {root}")
+    if name is None:
+        name = root.resolve().parent.name
+    if prefix is None:
+        prefix = derive_prefix(name)
     if not _PREFIX.fullmatch(prefix):
         raise BadRequest(f"invalid prefix {prefix!r}: use uppercase letters and digits, starting with a letter")
     _check_name(human, "name")
     for agent in agents:
         _check_name(agent, "name")
-    if default_owner not in agents:
-        raise BadRequest(f"default_owner {default_owner!r} must be one of the agents: {', '.join(agents)}")
+    if default_owner is not None and default_owner not in agents:
+        raise BadRequest(f"default_owner {default_owner!r} must be one of the agents: "
+                         f"{', '.join(agents) or '(none given)'}")
     if len({human, *agents}) != len(agents) + 1:
         raise BadRequest("names must be unique across the human and the agents")
     for sub in ("cards", "milestones", "inbox"):

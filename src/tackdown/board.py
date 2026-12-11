@@ -347,8 +347,6 @@ class Board:
     def _check_config(config: BoardConfig, add: Callable[[str, str, str], None]) -> None:
         if not _PREFIX.fullmatch(config.prefix):
             add("error", "board.md", f"prefix {config.prefix!r}: use uppercase letters and digits, starting with a letter")
-        if not config.agents:
-            add("error", "board.md", "agents: list at least one agent")
         seen: set[str] = set()
         for name in config.names:
             problem = name_problem(name)
@@ -357,9 +355,9 @@ class Board:
             if name in seen:
                 add("error", "board.md", f"name {name!r} more than once: names must be unique")
             seen.add(name)
-        if config.default_owner not in config.agents:
-            add("error", "board.md",
-                f"default_owner {config.default_owner!r} is not one of the agents: {', '.join(config.agents)}")
+        if config.default_owner is not None and config.default_owner not in config.agents:
+            add("error", "board.md", f"default_owner {config.default_owner!r} is not one of the agents: "
+                                     f"{', '.join(config.agents) or '(none)'}")
 
     def _check_gitignore(self, add: Callable[[str, str, str], None]) -> None:
         path = self.store.root / ".gitignore"
