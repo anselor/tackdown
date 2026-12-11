@@ -357,7 +357,7 @@ def run_one(model: str, scenario: Scenario, base_url: str, guide: str, workdir: 
         **SAMPLING.get(model, {}),
         "system_prompt": guide.replace("{human}", HUMAN),
         "mcp_servers": {"tackdown": {"transport": "stdio", "command": sys.executable,
-                                     "args": ["-m", "tackdown", "--dir", str(board_dir), "mcp", "--as", ACTOR],
+                                     "args": ["-m", "tackdown", "--dir", str(board_dir), "mcp", "--as", ACTOR, "--no-serve"],
                                      "env": {"PYTHONPATH": str(ROOT / "src")}}},
     }
     config_path, trace_path = workdir / "config.json", workdir / "trace.json"

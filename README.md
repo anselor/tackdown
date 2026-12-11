@@ -72,7 +72,7 @@ tackdown serve --detach
 
 starts the page server in the background and prints the project's address, `http://127.0.0.1:8737/p/<project>/`. `http://127.0.0.1:8737/` lists every registered project. Stop it with `tackdown serve --stop`.
 
-To have the page start whenever an agent connects, add `serve: auto` to `tackdown/board.md`.
+The page also starts when an agent connects: `tackdown mcp` starts the page server by default. `serve: off` in `tackdown/board.md` or `tackdown mcp --no-serve` opts out.
 
 ## Work with the agent through the board
 

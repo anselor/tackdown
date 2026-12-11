@@ -28,7 +28,7 @@ def test_stdio_round_trip(cli_dir):
 
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "tackdown", "--dir", cli_dir, "mcp", "--as", "alpha"])
+        args=["-m", "tackdown", "--dir", cli_dir, "mcp", "--as", "alpha", "--no-serve"])
 
     def text(result):
         return "\n".join(c.text for c in result.content)

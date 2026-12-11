@@ -116,10 +116,10 @@ class _Cfg:
 @pytest.mark.parametrize("flag", [True, False, None])
 @pytest.mark.parametrize("value", ["auto", "off", None])
 def test_serve_precedence(flag, value):
-    expected = flag if flag is not None else value == "auto"
+    expected = flag if flag is not None else value != "off"                   # absent: auto
     assert launch_settings(flag, None, _Cfg(serve=value))[0] is expected
     if flag is None:
-        assert launch_settings(None, None, None)[0] is False                  # no board: default
+        assert launch_settings(None, None, None)[0] is True                   # no board: default
 
 
 @pytest.mark.parametrize("flag", [True, False, None])
@@ -157,7 +157,8 @@ def test_cli_uses_board_md_unless_an_option_is_given(tmp_path, launched, flags, 
 
 
 @pytest.mark.parametrize("flags, serve, channel", [
-    ([], False, False),
+    ([], True, False),
+    (["--no-serve"], False, False),
     (["--serve", "--channel"], True, True),
 ])
 def test_cli_defaults_without_keys(tmp_path, launched, flags, serve, channel):
@@ -165,6 +166,18 @@ def test_cli_defaults_without_keys(tmp_path, launched, flags, serve, channel):
     root = board_with(tmp_path)
     assert main(["--dir", str(root), "--as", "alpha", "mcp", *flags]) == 0
     assert calls[0][1]["channel"] is channel and started == ([root] if serve else [])
+
+
+@pytest.mark.parametrize("flags, serve", [
+    ([], False),
+    (["--no-serve"], False),
+    (["--serve"], True),
+])
+def test_cli_serve_off_in_board_md(tmp_path, launched, flags, serve):
+    calls, started = launched
+    root = board_with(tmp_path, "serve: off\n")
+    assert main(["--dir", str(root), "--as", "alpha", "mcp", *flags]) == 0
+    assert started == ([root] if serve else [])
 
 
 def test_serve_and_no_serve_together_is_an_error(tmp_path, launched, capsys):
@@ -380,3 +393,23 @@ def test_board_md_that_cannot_be_read_does_not_block_registration(tmp_path, monk
     assert registry.register(root).name == "named"                  # registered: keeps its name
     other = board_with(tmp_path / "Other Dir")
     assert registry.register(other).name == "other-dir"             # new: the directory name
+
+
+@pytest.mark.parametrize("flags, extra, serve", [
+    ([], "", True),
+    ([], "serve: off\n", False),
+    (["--no-serve"], "", False),
+    (["--serve"], "serve: off\n", True),
+])
+def test_late_board_serve_default_is_auto(tmp_path, launched, monkeypatch, flags, extra, serve):
+    calls, started = launched
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.chdir(empty)
+    assert main(["--as", "alpha", "mcp", *flags]) == 0
+    project = tmp_path / "later"
+    project.mkdir()
+    root = board_with(project, extra)
+    core = McpCore("alpha", None, env={}, cwd=project, on_resolved=calls[0][1]["on_resolved"])
+    assert core.resolve()
+    assert started == ([root] if serve else [])

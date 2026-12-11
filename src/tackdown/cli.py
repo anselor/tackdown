@@ -92,7 +92,7 @@ def _build_parser() -> argparse.ArgumentParser:
     serve_opts = p.add_mutually_exclusive_group()
     serve_opts.add_argument("--serve", dest="serve", action="store_const", const=True, default=None,
                             help="Make sure the page server is running, as serve --detach does. "
-                                 "Default: serve in board.md (off).")
+                                 "Default: serve in board.md (auto).")
     serve_opts.add_argument("--no-serve", dest="serve", action="store_const", const=False,
                             help="Do not start the page server, whatever board.md says.")
     channel_opts = p.add_mutually_exclusive_group()

@@ -61,7 +61,7 @@ Keys, in write order:
 | `default_owner` | Name that receives a question the person writes on a card without an owner, when nobody else is addressed. Must be in `agents`. | yes |
 | `commit` | `off` or `auto`. | no, default `off` |
 | `project` | Name of the project on the shared page server: 1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit. | no; default: the name of the directory that holds the board directory |
-| `serve` | `off` or `auto`. With `auto`, `tackdown mcp` starts the page server as `--serve` does. | no, default `off` |
+| `serve` | `off` or `auto`. With `auto`, or when the key is absent, `tackdown mcp` starts the page server as `--serve` does. With `off` it does not. | no, default `auto` |
 | `channel` | `off` or `on`. With `on`, `tackdown mcp` sends channel notifications as `--channel` does. | no, default `off` |
 
 Names are lowercase letters, digits, `-` and `_`, starting with a letter, and unique across `human` and `agents`. `none` is not a valid name, milestone id or label, because `edit` reads it as "clear".

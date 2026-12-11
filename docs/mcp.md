@@ -39,7 +39,7 @@ args = ["mcp", "--as", "codex"]
 
 Without installing, use `uvx` as the command: `uvx --from "tackdown[mcp]" tackdown mcp --as claude` (in the JSON form, `"command": "uvx"` and `"args": ["--from", "tackdown[mcp]", "tackdown", "mcp", "--as", "claude"]`).
 
-Add `--serve` to the arguments to start the page server, if none is running, when the MCP server starts; `serve: auto` in `board.md` does the same for one project.
+By default the MCP server starts the page server, if none is running, when it starts. `serve: off` in `board.md` turns this off for one project; `--no-serve` turns it off for one launch; `--serve` forces it on whatever `board.md` says.
 
 ### Skill
 
@@ -66,10 +66,10 @@ channel: on
 ```
 
 - `project`: the name on the shared page server.
-- `serve: auto`: `tackdown mcp` starts the page server as `--serve` does.
+- `serve: auto` (the default when the key is absent): `tackdown mcp` starts the page server as `--serve` does. `serve: off`: it does not.
 - `channel: on`: `tackdown mcp` declares the channel and sends channel notifications as `--channel` does.
 
-`--serve`, `--no-serve`, `--channel` and `--no-channel` on the command line win over `board.md`; `board.md` wins over the default (off). When the board is found only after the session started (discovery step 5 or a later call), `serve` is read then, but `channel: on` cannot take effect, because the capability is declared when the session starts: the channel stays off and one line on standard error says so. Pass `--channel` for such setups.
+`--serve`, `--no-serve`, `--channel` and `--no-channel` on the command line win over `board.md`; `board.md` wins over the default (`serve`: auto, `channel`: off). When the board is found only after the session started (discovery step 5 or a later call), `serve` is read then, but `channel: on` cannot take effect, because the capability is declared when the session starts: the channel stays off and one line on standard error says so. Pass `--channel` for such setups.
 
 ### Board discovery by `tackdown mcp`
 
@@ -81,7 +81,7 @@ channel: on
 4. The same search from `CLAUDE_PROJECT_DIR`, when it is set.
 5. The same search from each directory the client returns for `roots/list`, in order, when the client declares the roots capability.
 
-Steps 1 to 4 are tried at start. `--dir` or `TACKDOWN_DIR` naming a directory without `board.md` is an error at start. When steps 1 to 4 find no board, the server starts anyway, asks the client for its roots once after initialisation and again when the client sends `notifications/roots/list_changed`, and resolves the board on the first tool call from the roots it has. A tool call never waits more than half a second for a roots answer. Until a board is found, every tool call returns an error result with the text `no tackdown/board.md found from <places tried>; run "tackdown init" in the project to create a board`, and the search is repeated on the next call. The `--as` name is matched against the board's names when the board is resolved, and `--serve` runs then; the tool call that resolves the board then waits for the page server to start (at most 5 seconds).
+Steps 1 to 4 are tried at start. `--dir` or `TACKDOWN_DIR` naming a directory without `board.md` is an error at start. When steps 1 to 4 find no board, the server starts anyway, asks the client for its roots once after initialisation and again when the client sends `notifications/roots/list_changed`, and resolves the board on the first tool call from the roots it has. A tool call never waits more than half a second for a roots answer. Until a board is found, every tool call returns an error result with the text `no tackdown/board.md found from <places tried>; run "tackdown init" in the project to create a board`, and the search is repeated on the next call. The `--as` name is matched against the board's names when the board is resolved, and the page server start (the `serve` default or `--serve`) runs then; the tool call that resolves the board then waits for the page server to start (at most 5 seconds).
 
 ### Inbox line
 

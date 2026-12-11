@@ -590,7 +590,7 @@ Decided with the owner. Where this section differs from earlier sections, this s
 
 - No option names the project. The board is found in this order: `--dir`; `TACKDOWN_DIR`; the search from the working directory (git main checkout, then upward); the same search from `CLAUDE_PROJECT_DIR` when that variable is set; the same search from each directory the client returns for `roots/list`, in order, when the client declares the roots capability.
 - The first four are tried at start. When they find no board the MCP server still starts, asks for roots after initialisation, and resolves the board on the first tool call. When no board is found, every tool call returns an error result with the text `no tackdown/board.md found from <places tried>; run "tackdown init" in the project to create a board` and the search is repeated on the next call.
-- The name given with `--as` is matched against the board when the board is resolved. `--serve` (16.3) runs when the board is resolved.
+- The name given with `--as` is matched against the board when the board is resolved. the `serve` start (16.3) runs when the board is resolved.
 - `--dir` or `TACKDOWN_DIR` naming a directory without a board is still an error at start.
 
 ### 17.2 Inbox line in tool results
@@ -625,7 +625,7 @@ Three optional keys in the `board.md` front matter, written after `commit` in th
 | Key | Value | Default |
 |---|---|---|
 | `project` | Name of the project on the shared page server (16.1): 1 to 40 characters from `a-z 0-9 . _ -`, starting with a letter or digit. | not set: the name of the directory that contains the board directory, as in 16.1 |
-| `serve` | `off` or `auto`. With `auto`, `tackdown mcp` does what `--serve` does (16.3). | `off` |
+| `serve` | `off` or `auto`. With `auto`, `tackdown mcp` does what `--serve` does (16.3). | `auto` (changed from `off` on 2026-12-11) |
 | `channel` | `off` or `on`. With `on`, `tackdown mcp` does what `--channel` does (17.3). | `off` |
 
 - `tackdown init` does not write these keys. A `board.md` without them is unchanged by any write.
@@ -635,6 +635,8 @@ Three optional keys in the `board.md` front matter, written after `commit` in th
 
 - `tackdown mcp --serve` and `--channel` turn the behaviour on for that launch; `--no-serve` and `--no-channel` turn it off for that launch. An option on the command line wins over `board.md`; `board.md` wins over the default.
 - When the board is resolved late (17.1), `serve` and `channel` are read when the board is resolved. `channel` read late applies only when the capability can still be declared; otherwise the channel stays off and one line is written to standard error.
+
+Note 2026-12-11: the default of `serve` changed from `off` to `auto`. When the key is absent, `tackdown mcp` starts the page server; `serve: off` and `--no-serve` turn it off, `--serve` forces it on. Precedence is unchanged: option, then `board.md`, then the default. `tackdown serve`, the other commands and the Python API never start a server on their own. `board.md` files without the key are not rewritten.
 
 ### 18.3 Project name
 

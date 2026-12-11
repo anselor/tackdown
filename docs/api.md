@@ -983,7 +983,7 @@ Errors from the operating system (`OSError`) are not wrapped.
 - A directory in the search that cannot be read is listed as tried and skipped.
 - Until a board is found, every tool call returns an error result with the text `no tackdown/board.md found from <places tried>; run "tackdown init" in the project to create a board`. `<places tried>` lists the directories searched, comma-separated. The search is repeated on the next call.
 - The `--as` name is matched against the board when the board is resolved. A board found at start with an unknown name is an error at start; a board found later with an unknown name gives that error as the tool result, and the search is repeated on the next call.
-- `--serve` runs when the board is resolved: at start, or during the first tool call that finds the board. That call returns after the page server has started or failed to start (at most 5 seconds).
+- The page server start (default, or `--serve`) runs when the board is resolved: at start, or during the first tool call that finds the board. That call returns after the page server has started or failed to start (at most 5 seconds).
 
 ### 4.2 Inbox line
 
@@ -1020,7 +1020,7 @@ Claude Code: channels are a research preview. A server configured in `.mcp.json`
 
 | Setting | On | Off | Otherwise |
 |---|---|---|---|
-| Page server | `--serve` | `--no-serve` | `serve: auto` in `board.md` turns it on; default off |
+| Page server | `--serve` | `--no-serve` | `serve: off` in `board.md` turns it off; default on (`auto`) |
 | Channel | `--channel` | `--no-channel` | `channel: on` in `board.md` turns it on; default off |
 
-The two options of a pair cannot be given together (exit code 2). `board.md` is read when the board is resolved: at start, or on the first tool call that finds it. At start, an invalid `board.md` is an error. Read late, `serve: auto` starts the page server during that tool call; `channel: on` cannot be applied, because the capability is declared when the session starts, so the channel stays off and this line is written to standard error: `tackdown: board.md sets channel: on, but the board was found after the MCP session started, so the channel capability could not be declared and the channel stays off; start tackdown mcp with --channel to turn it on`. A failure while applying the late settings is written once as `tackdown: board settings failed: <message>` and does not fail the tool call.
+The two options of a pair cannot be given together (exit code 2). `board.md` is read when the board is resolved: at start, or on the first tool call that finds it. At start, an invalid `board.md` is an error. Read late, `serve` (default `auto`) starts the page server during that tool call; `channel: on` cannot be applied, because the capability is declared when the session starts, so the channel stays off and this line is written to standard error: `tackdown: board.md sets channel: on, but the board was found after the MCP session started, so the channel capability could not be declared and the channel stays off; start tackdown mcp with --channel to turn it on`. A failure while applying the late settings is written once as `tackdown: board settings failed: <message>` and does not fail the tool call.

@@ -20,7 +20,7 @@ class BoardConfig:
     summary: str = ""
     extra: dict = field(default_factory=dict)
     project: str | None = None      # None: not set in board.md, and not written
-    serve: str | None = None        # "off" or "auto"; None: not set (off)
+    serve: str | None = None        # "off" or "auto"; None: not set (auto)
     channel: str | None = None      # "off" or "on"; None: not set (off)
 
     @property

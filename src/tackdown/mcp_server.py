@@ -114,8 +114,8 @@ LATE_CHANNEL_TEXT = ("tackdown: board.md sets channel: on, but the board was fou
 
 def launch_settings(serve_flag: bool | None, channel_flag: bool | None, config) -> tuple[bool, bool]:
     """(serve, channel) for one launch: a command line option wins over board.md, board.md over the
-    default (off). `config` is the board's BoardConfig, or None when no board is known yet."""
-    serve = serve_flag if serve_flag is not None else bool(config and config.serve == "auto")
+    default (auto). `config` is the board's BoardConfig, or None when no board is known yet."""
+    serve = serve_flag if serve_flag is not None else bool(config is None or config.serve != "off")
     channel = channel_flag if channel_flag is not None else bool(config and config.channel == "on")
     return serve, channel
 

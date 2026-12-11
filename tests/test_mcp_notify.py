@@ -485,7 +485,7 @@ def test_stdio_end_to_end_inbox_line_and_notifications(tmp_path, state_dir):
     env["TACKDOWN_STATE_DIR"] = str(state_dir)
     src = str(Path(__file__).resolve().parents[1] / "src")
     env["PYTHONPATH"] = src + os.pathsep + env.get("PYTHONPATH", "")
-    params = StdioServerParameters(command=sys.executable, args=["-m", "tackdown", "mcp", "--as", "alpha", "--channel"],
+    params = StdioServerParameters(command=sys.executable, args=["-m", "tackdown", "mcp", "--as", "alpha", "--no-serve", "--channel"],
                                    env=env, cwd=str(project))
 
     class ChannelParams(BaseModel):

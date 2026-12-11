@@ -70,7 +70,7 @@ Commands that are not operations: `init`, `serve`, `mcp`, `check`, `guide`, `ski
 Operations that write, and `ack`, need an identity. There is no default.
 
 - Shell: `--as NAME` on the command, or `TACKDOWN_AGENT=NAME` in the environment.
-- MCP: the server is started with `tackdown mcp --as NAME`. Tools take no identity argument.
+- MCP: the server is started with `tackdown mcp --as NAME`. It also starts the shared page server unless `serve: off` is set in `board.md` or `--no-serve` is given; the other commands never start a server on their own. Tools take no identity argument.
 - `status` and `list` run without an identity; `status` then omits the inbox.
 - `NAME` must be the person's name or an agent listed in `board.md`.
 - The person uses the same commands with `--as` set to the `human` name.
