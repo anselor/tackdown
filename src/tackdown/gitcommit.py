@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 # Each git command must finish well inside the board lock's stale age (store.STALE_LOCK_SECONDS).
@@ -33,13 +33,16 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
                           env={**os.environ, "LC_ALL": "C"})
 
 
-def commit_board(root: Path, message: str, before_git: Callable[[], None] | None = None) -> str | None:
+def commit_board(root: Path, message: str, before_git: Callable[[], None] | None = None,
+                 only: Sequence[str] | None = None) -> str | None:
     """Commit only the board's own files under `root`. Return None on success, else a one-line warning.
 
     The host repository's hooks run as for any commit. `before_git` is called before each git
-    command; the board uses it to refresh its lock.
+    command; the board uses it to refresh its lock. `only` limits the commit to these board files.
     """
     paths = _pathspecs(root)
+    if only is not None:
+        paths = [p for p in paths if p in only]
     if not paths:
         return None
     refresh = before_git or (lambda: None)

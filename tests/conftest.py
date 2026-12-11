@@ -28,7 +28,7 @@ def board(store):
 
 def board_problems(board):
     """`board.check()` without the warning for an agent that has nothing on the board (design 20.2)."""
-    return [p for p in board.check() if not p.message.endswith("has no cards, notes or inbox items")]
+    return [p for p in board.check() if not p.message.endswith("owns no card, has written no note and has no inbox items")]
 
 
 def make_card(store, id, **fields):

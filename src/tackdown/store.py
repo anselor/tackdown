@@ -20,6 +20,7 @@ from .model import BoardConfig, Card, InboxItem, Milestone
 BOARD_DIRNAME = "tackdown"
 STALE_LOCK_SECONDS = 30
 GUARD_STALE_SECONDS = 10
+CANNOT_CREATE_TRIES = 3
 GITIGNORE_LINES = (".lock*", ".draft.json", "*.tmp-*")
 _CARD_ID = re.compile(r"[A-Z][A-Z0-9]*-[1-9][0-9]*")
 _MILESTONE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -112,6 +113,13 @@ def derive_prefix(name: str) -> str:
     return prefix
 
 
+def default_board_name(root: Path) -> str:
+    """The name of the directory that holds the board directory; the board directory's own name when
+    that has none (a board at a filesystem root)."""
+    resolved = Path(root).resolve()
+    return resolved.parent.name or resolved.name or BOARD_DIRNAME
+
+
 def init_board(root: Path, *, name: str | None = None, prefix: str | None = None, human: str = "user",
                agents: Sequence[str] = (), default_owner: str | None = None) -> "Store":
     """Create a board. `name` defaults to the name of the directory that holds `root`, `prefix`
@@ -120,7 +128,9 @@ def init_board(root: Path, *, name: str | None = None, prefix: str | None = None
     if _is_board(root):
         raise BadRequest(f"a board already exists at {root}")
     if name is None:
-        name = root.resolve().parent.name
+        name = default_board_name(root)
+    if not name.strip():
+        raise BadRequest(f"invalid name {name!r}: the board name must not be empty")
     if prefix is None:
         prefix = derive_prefix(name)
     if not _PREFIX.fullmatch(prefix):
@@ -200,22 +210,31 @@ class Store:
 
     @contextlib.contextmanager
     def lock(self, timeout: float = 10.0) -> Iterator[None]:
+        """Hold `.lock` for the block. Every attempt is followed by the deadline check and a short
+        sleep, whatever went wrong. When the lock file cannot be created and none exists, the
+        directory is taken as not writable after CANNOT_CREATE_TRIES attempts."""
         path = self.root / ".lock"
         token = f"{os.getpid()} {secrets.token_hex(8)} {_utc_now()}"
         deadline = time.monotonic() + timeout
+        refused = 0
         while True:
             try:
                 fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                 break
-            except (FileExistsError, PermissionError):
-                pass
+            except FileExistsError:
+                refused = 0
+            except OSError as error:
+                if path.exists():
+                    refused = 0
+                else:
+                    refused += 1
+                    if refused >= CANNOT_CREATE_TRIES:
+                        reason = " ".join(str(error.strerror or error).split())
+                        raise BoardError(f"cannot create the board lock: {reason}", ".lock") from None
             try:
-                if time.time() - path.stat().st_mtime > STALE_LOCK_SECONDS:
-                    if self._take_over_stale(path):
-                        continue
-            except FileNotFoundError:
-                continue
-            except PermissionError:
+                if time.time() - path.stat().st_mtime > STALE_LOCK_SECONDS and self._take_over_stale(path):
+                    continue
+            except OSError:
                 pass
             if time.monotonic() >= deadline:
                 raise BoardError("board is locked by another tackdown process")

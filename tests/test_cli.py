@@ -62,8 +62,8 @@ def test_no_board_exit_1(tmp_path, capsys, monkeypatch):
 
 def test_check_exit_codes(cli_dir, capsys):
     assert main(["--dir", cli_dir, "check"]) == 0
-    assert capsys.readouterr().out == ("warning: board.md: agent claude has no cards, notes or inbox items\n"
-                                       "warning: board.md: agent alpha has no cards, notes or inbox items\n")
+    assert capsys.readouterr().out == ("warning: board.md: agent claude owns no card, has written no note and has no inbox items\n"
+                                       "warning: board.md: agent alpha owns no card, has written no note and has no inbox items\n")
     assert main(["init", "--dir", str(Path(cli_dir).parent / "other" / "tackdown")]) == 0
     capsys.readouterr()
     assert main(["--dir", str(Path(cli_dir).parent / "other" / "tackdown"), "check"]) == 0

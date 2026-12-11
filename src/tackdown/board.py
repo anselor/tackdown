@@ -25,6 +25,7 @@ _EDIT_FIELDS = "state, title, priority, owner, milestone, parent, labels, links,
 
 _SUMMARY_LENGTH = 100
 _POLL_SECONDS = 0.5
+JOIN_TIMEOUT = 2.0
 
 _PRIORITY_RANK = {name: rank for rank, name in enumerate(reversed(PRIORITIES))}
 
@@ -188,35 +189,46 @@ class Board:
     def _owner_name(self, value: str, config: BoardConfig) -> str:
         return self._choice(value, "name", config.names)
 
-    def _actor(self, actor: str, config: BoardConfig, warnings: list[str] | None = None) -> str:
-        """The stored name of `actor`, inside the board lock. A valid name that is not known is
-        appended to `agents` in board.md (design 20.2); with `commit: auto` that change is committed
-        on its own, and a commit warning goes to `warnings`."""
+    def _actor(self, actor: str, config: BoardConfig) -> tuple[str, bool]:
+        """The stored name of `actor` and whether it is new. A new valid name is appended to
+        `config.agents` in memory only; `_save_join` writes it (design 20.2)."""
         value = str(actor).strip()
         for name in config.names:
             if name.lower() == value.lower():
-                return name
+                return name, False
         value = value.lower()
         problem = name_problem(value)
         if problem:
             raise BadRequest(f"invalid name {actor!r}: {problem}")
         config.agents.append(value)
+        return value, True
+
+    def _save_join(self, config: BoardConfig, name: str) -> list[str]:
+        """Inside the board lock: write board.md with the new agent; with `commit: auto`, commit
+        board.md alone. Returns the commit warning, if any."""
         self.store.write_config(config)
-        if config.commit == "auto":
-            warning = gitcommit.commit_board(self.store.root, f"tackdown: agent {value} joined",
-                                             self.store.refresh_lock)
-            if warning and warnings is not None:
-                warnings.append(warning)
-        return value
+        if config.commit != "auto":
+            return []
+        warning = gitcommit.commit_board(self.store.root, f"tackdown: agent {name} joined",
+                                         self.store.refresh_lock, only=("board.md",))
+        return [warning] if warning else []
 
     def _join(self, actor: str) -> str:
-        """`_actor` for an operation that does not hold the board lock: takes it only to add a name."""
-        config = self.store.read_config()
-        known = next((n for n in config.names if n.lower() == str(actor).strip().lower()), None)
-        if known is not None:
-            return known
-        with self.store.lock():
-            return self._actor(actor, self.store.read_config())
+        """The stored name of `actor` for an operation that only reads. A new valid name is added under
+        the board lock, waiting at most JOIN_TIMEOUT; when the board cannot be written the name is used
+        unregistered and the next operation tries again."""
+        name, new = self._actor(actor, self.store.read_config())
+        if not new:
+            return name
+        try:
+            with self.store.lock(timeout=JOIN_TIMEOUT):
+                config = self.store.read_config()
+                name, new = self._actor(actor, config)
+                if new:
+                    self._save_join(config, name)
+        except (BoardError, OSError):
+            pass
+        return name
 
     def _milestone_id(self, value: str) -> str:
         ids = self.store.milestone_ids()
@@ -288,7 +300,7 @@ class Board:
                 raise BadRequest("mine needs an actor: pass --as NAME")
             if owner is not None and owner.lower() != actor.lower():
                 raise BadRequest("mine and owner conflict: use one or the other")
-            owner = self._join(actor)
+            owner = None
         config = self.store.read_config()
         if state is not None:
             state = self._choice(state, "state", STATES)
@@ -300,6 +312,8 @@ class Board:
             milestone = self._milestone_id(milestone)
         if parent is not None:
             parent = self._card_id(parent)
+        if mine:
+            owner = self._join(actor)
         cards, errors = self.store.read_cards()
         selected = []
         for card in cards:
@@ -402,7 +416,7 @@ class Board:
                     continue
             except BoardError:
                 continue                                    # reported by _check_inbox
-            add("warning", "board.md", f"agent {agent} has no cards, notes or inbox items")
+            add("warning", "board.md", f"agent {agent} owns no card, has written no note and has no inbox items")
 
     def _check_gitignore(self, add: Callable[[str, str, str], None]) -> None:
         path = self.store.root / ".gitignore"
@@ -574,8 +588,7 @@ class Board:
             prefix: str | None = None, links: list[str] | None = None, actor: str) -> Result:
         with self.store.lock():
             config = self.store.read_config()
-            joined: list[str] = []
-            actor = self._actor(actor, config, joined)
+            actor, new = self._actor(actor, config)
             title = self._title(title)
             body = self._text(body)
             type = self._choice(type, "type", TYPES)
@@ -594,6 +607,7 @@ class Board:
             card = Card(id=f"{prefix}-{max(numbers, default=0) + 1}", title=title, type=type, state="todo",
                         priority=priority, owner=owner, milestone=milestone, parent=parent,
                         links=links, created=now, updated=now, body=body)
+            joined = self._save_join(config, actor) if new else []
             self.store.write_card(card)
             result = Result(card, joined + link_warnings)
             return self._finish(result, f"tackdown: add {card.id} ({actor})")
@@ -608,8 +622,7 @@ class Board:
             changes = (state, title, priority, owner, milestone, parent, labels, links, next, body, note)
             if all(value is None for value in changes):
                 raise BadRequest(f"nothing to change: pass at least one of {_EDIT_FIELDS}")
-            joined: list[str] = []
-            actor = self._actor(actor, config, joined)
+            actor, new = self._actor(actor, config)
             card = self.store.read_card(card_id)
             old_state = card.state
             old_owner = card.owner
@@ -682,6 +695,7 @@ class Board:
                 context.update(new_owner=card.owner, previous_owner=old_owner)
             card.updated = now
             updates = self._plan_routes(config, [Route(card, n, **context) for n in written])
+            joined = self._save_join(config, actor) if new else []
             self.store.write_card(card)
             self._write_inboxes(updates)
             warnings = joined + link_warnings + (self._mention_warnings(note, config) if note else [])
@@ -694,8 +708,7 @@ class Board:
              actor: str) -> Result:
         with self.store.lock():
             config = self.store.read_config()
-            joined: list[str] = []
-            actor = self._actor(actor, config, joined)
+            actor, new = self._actor(actor, config)
             kind = self._choice(kind, "kind", _NOTE_KINDS_WRITABLE)
             text = self._required_text(text, "note text")
             card = self.store.read_card(card_id)
@@ -714,6 +727,7 @@ class Board:
             added = self._append_note(card, kind, text, actor, self._clock(), ref)
             card.updated = added.time
             updates = self._plan_routes(config, [Route(card, added)])
+            joined = self._save_join(config, actor) if new else []
             self.store.write_card(card)
             self._write_inboxes(updates)
             result = Result(card, joined + self._mention_warnings(text, config), added)
@@ -721,8 +735,8 @@ class Board:
 
     def ack(self, items: list[str] | str, *, actor: str) -> AckResult:
         with self.store.lock():
-            joined: list[str] = []
-            actor = self._actor(actor, self.store.read_config(), joined)
+            config = self.store.read_config()
+            actor, new = self._actor(actor, config)
             held = self.store.read_inbox(actor)
             if isinstance(items, str):
                 if items.strip().lower() != "all":
@@ -742,7 +756,7 @@ class Board:
                         missing.append(wanted_id)
                 elif canonical not in removed:
                     removed.append(canonical)
-            result = AckResult(removed, missing, joined)
+            result = AckResult(removed, missing, self._save_join(config, actor) if new else [])
             if removed:
                 self.store.write_inbox(actor, [item for item in held if item.id not in removed])
                 warning = self._after_write(f"tackdown: ack {len(removed)} items ({actor})")

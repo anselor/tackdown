@@ -299,12 +299,14 @@ class McpCore:
         self.tracker = InboxTracker()
         self._found: Board | None = None
         self._attached: tuple[Board, str] | None = None
+        self._unregistered = False
         self.error = no_board_text(places or [str(self.cwd)])
         self._lock = threading.Lock()
         if board_dir is not None:
             self._found = Board(Path(board_dir))
             if self.identity_decided:
                 self._attach()
+                self._register()
 
     @property
     def resolved(self) -> bool:
@@ -326,15 +328,14 @@ class McpCore:
         return attached[1] if attached else None
 
     def _attach(self) -> None:
-        """Use the found board with the decided identity, adding the name to `agents` when it is new.
-        Raises BadRequest when the name is not valid."""
+        """Use the found board with the decided identity. Raises BadRequest when the name is not valid.
+        A new name is added to `agents` by `_register`, which runs outside `_lock`."""
         board = self._found
-        if self._from_client:
-            human = board.store.read_config().human
-            if self.requested_actor == human.lower():
-                self.identity_error = NO_IDENTITY_TEXT
-                return
-        actor = resolve_actor(board, self.requested_actor)
+        config = board.store.read_config()
+        if self._from_client and self.requested_actor == config.human.lower():
+            self.identity_error = NO_IDENTITY_TEXT
+            return
+        actor, self._unregistered = board._actor(self.requested_actor.strip(), config)
         try:
             self.tracker.baseline(item.id for item in board.store.read_inbox(actor))
         except Exception as error:
@@ -364,7 +365,22 @@ class McpCore:
                     self.identity_error = NO_IDENTITY_TEXT
                 else:
                     self.requested_actor, self._from_client = name, True
-            return self._try_attach()
+            attached = self._try_attach()
+        self._register()
+        return attached
+
+    def _register(self) -> None:
+        """Add a new name to `agents` (design 20.2). Never called while holding `_lock`; bounded by
+        the board's join timeout. When the board cannot be written the next operation tries again."""
+        attached = self._attached
+        if attached is None or not self._unregistered:
+            return
+        self._unregistered = False
+        board, actor = attached
+        try:
+            board._join(actor)
+        except Exception as error:
+            self.report("registration", error)
 
     def resolve(self, roots: Sequence[str] | None = None) -> bool:
         """Search again from the working directory, CLAUDE_PROJECT_DIR and `roots` (URIs) while no board
@@ -384,6 +400,7 @@ class McpCore:
                     return False
                 self._found = Board(found)
             attached = self._try_attach()
+        self._register()
         if found is not None and self.on_resolved is not None:
             try:
                 self.on_resolved(found)
@@ -500,7 +517,7 @@ async def run_session(core: McpCore, sdk: SimpleNamespace, read_stream, write_st
              for s in tool_schemas()]
     link = SimpleNamespace(session=None, roots=None, roots_pending=None, roots_generation=0, subscribed=set(),
                            bus=None, updated_event=None, modern_versions=(), modern_channel=False,
-                           client_name=None, skill=skill,
+                           client_name=None, skill=skill, group=None,
                            modern_versions_all=tuple(getattr(sdk.versions, "MODERN_PROTOCOL_VERSIONS", ())
                                                      if sdk.versions else ()) or ("2026-07-28",))
 
@@ -511,6 +528,8 @@ async def run_session(core: McpCore, sdk: SimpleNamespace, read_stream, write_st
             info = getattr(params, "client_info", None)
             if info is not None:
                 link.client_name = info.name
+                if not core.identity_decided and link.group is not None:
+                    link.group.start_soon(identify)    # decided now, not at the first tool call
 
     async def identify() -> None:
         """Decide the identity from the client's name, once, after initialisation (design 20.3)."""
@@ -670,6 +689,7 @@ async def run_session(core: McpCore, sdk: SimpleNamespace, read_stream, write_st
                 group.start_soon(fetch_roots, ctx.session)
 
         async def discover(ctx, params):
+            remember(ctx)
             try:
                 result = types.DiscoverResult(
                     supported_versions=modern_versions,
@@ -685,7 +705,11 @@ async def run_session(core: McpCore, sdk: SimpleNamespace, read_stream, write_st
 
         add_request("resources/subscribe", types.SubscribeRequestParams, subscribe)
         add_request("resources/unsubscribe", types.UnsubscribeRequestParams, unsubscribe)
-        add_request("subscriptions/listen", types.SubscriptionsListenRequestParams, listen)
+        async def listen_and_remember(ctx, params):
+            remember(ctx)
+            return await listen(ctx, params)
+
+        add_request("subscriptions/listen", types.SubscriptionsListenRequestParams, listen_and_remember)
         add_request("server/discover", types.RequestParams, discover)
         add_notification("notifications/initialized", types.NotificationParams, initialized)
         add_notification("notifications/roots/list_changed", types.NotificationParams, roots_changed)
@@ -720,6 +744,7 @@ async def run_session(core: McpCore, sdk: SimpleNamespace, read_stream, write_st
                 await announce(announcement)
 
     async with anyio.create_task_group() as group:
+        link.group = group
         server = make_server(CHANNEL_INSTRUCTIONS if channel else None)
         try:
             setup(server, group)

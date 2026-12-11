@@ -198,8 +198,8 @@ def test_check_warns_about_an_agent_with_nothing(tmp_path):
     board.store.write_inbox("held", [InboxItem(f"{card}#n1", "2026-12-11T10:00:00Z", "writer", False, "s")])
     board.store.write_inbox("idle", [])
     found = [(p.level, p.path, p.message) for p in board.check()]
-    assert found == [("warning", "board.md", "agent lead has no cards, notes or inbox items"),
-                     ("warning", "board.md", "agent idle has no cards, notes or inbox items")]
+    assert found == [("warning", "board.md", "agent lead owns no card, has written no note and has no inbox items"),
+                     ("warning", "board.md", "agent idle owns no card, has written no note and has no inbox items")]
 
 
 @pytest.mark.skipif(__import__("shutil").which("git") is None, reason="git is not installed")
