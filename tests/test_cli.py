@@ -121,9 +121,15 @@ def test_missing_argument_exit_2(cli_dir):
     assert main(["--dir", cli_dir, "--as", "alpha", "note"]) == 2
 
 
-def test_mcp_requires_identity(cli_dir, capsys, monkeypatch):
+def test_mcp_starts_without_identity(cli_dir, capsys, monkeypatch):
+    from tackdown import cli, mcp_server
+
+    calls = []
     monkeypatch.delenv("TACKDOWN_AGENT", raising=False)
-    assert main(["--dir", cli_dir, "mcp"]) == 2 and "--as" in capsys.readouterr().err
+    monkeypatch.setattr(mcp_server, "serve", lambda *a, **k: calls.append(a))
+    monkeypatch.setattr(cli, "_start_page_server", lambda d: None)
+    assert main(["--dir", cli_dir, "mcp"]) == 0 and calls[0][1] is None
+    assert capsys.readouterr().err == ""
 
 
 def test_python_dash_m(cli_dir):

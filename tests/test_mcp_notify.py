@@ -97,15 +97,15 @@ def test_each_deferred_step_finds_the_board(tmp_path, step):
 
 
 def test_actor_is_matched_when_the_board_is_resolved(tmp_path):
-    core = McpCore("nobody", None, env={}, cwd=tmp_path)        # no error before a board is found
+    core = McpCore("no body", None, env={}, cwd=tmp_path)       # no error before a board is found
     make_board(tmp_path)
     assert not core.resolve()
-    assert "nobody" in core.error and "alpha" in core.error
+    assert "invalid name 'no body'" in core.error
     assert core.call("tackdown_list", {})[0] is True
     core.requested_actor = " Alpha "
     assert core.resolve() and core.actor == "alpha"
     with pytest.raises(BadRequest):
-        McpCore("nobody", tmp_path / "tackdown", env={}, cwd=tmp_path)   # found at start: error at start
+        McpCore("no body", tmp_path / "tackdown", env={}, cwd=tmp_path)  # found at start: error at start
 
 
 def test_on_resolved_runs_once_when_the_board_is_resolved(tmp_path):
@@ -287,7 +287,7 @@ class _Recorder:
 
 
 def _session_run(core, scenario, *, channel=False, roots=None, interval=0.02, modern=False, sdk=None,
-                 bindings=()):
+                 bindings=(), client_name=None):
     """Run `scenario(session, init, sent, received)` against `run_session` over memory streams.
 
     `roots` is a list of URIs or a client roots callback. `modern` opens the connection with
@@ -305,6 +305,8 @@ def _session_run(core, scenario, *, channel=False, roots=None, interval=0.02, mo
         received.append(message)
 
     options = {"message_handler": handler, "notification_bindings": list(bindings)}
+    if client_name is not None:
+        options["client_info"] = types.Implementation(name=client_name, version="1.0")
     if callable(roots):
         options["list_roots_callback"] = roots
     elif roots is not None:
@@ -884,3 +886,104 @@ def test_roots_request_cut_off_by_shutdown_is_not_reported(tmp_path, capsys):
 
     _session_run(core, scenario, roots=never)
     assert capsys.readouterr().err == ""
+
+
+# -- identity from the client (design 20.3) ------------------------------------------------------
+
+def test_cli_starts_without_as_and_passes_no_identity(tmp_path, monkeypatch, no_env):
+    from tackdown import cli, mcp_server
+
+    calls = []
+    monkeypatch.delenv("TACKDOWN_AGENT", raising=False)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(mcp_server, "serve", lambda *a, **k: calls.append((a, k)))
+    monkeypatch.setattr(cli, "_start_page_server", lambda d: None)
+    assert main(["mcp", "--no-serve"]) == 0
+    assert calls[0][0][1] is None
+    monkeypatch.setenv("TACKDOWN_AGENT", "gemini")
+    assert main(["mcp", "--no-serve"]) == 0
+    assert calls[1][0][1] == "gemini"
+
+
+@needs_sdk
+@pytest.mark.parametrize("modern", [False, True])
+def test_client_name_becomes_the_agent(tmp_path, modern):
+    board_dir = make_board(tmp_path)
+    core = McpCore(None, board_dir, env={}, cwd=tmp_path)
+
+    async def scenario(session, init, sent, received):
+        return await session.call_tool("tackdown_add", {"title": "From codex"})
+
+    result = _session_run(core, scenario, client_name="codex-mcp-client", modern=modern)
+    assert not result.is_error and _text(result).startswith("Created DM-1")
+    assert core.actor == "codex"
+    assert Board(board_dir).store.read_config().agents == ["claude", "alpha", "codex"]
+
+
+@needs_sdk
+def test_identity_is_resolved_after_initialisation_and_notifications_start(tmp_path):
+    board_dir = make_board(tmp_path)
+    core = McpCore(None, board_dir, env={}, cwd=tmp_path)
+
+    async def scenario(session, init, sent, received):
+        await _wait_for(lambda: core.resolved)             # no tool call needed
+        board = Board(board_dir)
+        card = board.add("x", actor="alpha").card
+        item = f"{card.id}#{board.note(card.id, '@claude look', actor='alpha').note.id}"
+        await _wait_for(lambda: _channel_messages(sent))
+        return item, list(sent)
+
+    item, sent = _session_run(core, scenario, channel=True, client_name="claude-code")
+    assert core.actor == "claude"
+    assert _channel_messages(sent)[0]["params"]["content"].startswith(f"{item} from alpha, ")
+
+
+@needs_sdk
+@pytest.mark.parametrize("client_name", ["", "-client", "none", "All", "user", "x" * 41])
+def test_unusable_client_name_fails_every_tool_call(tmp_path, client_name):
+    board_dir = make_board(tmp_path)
+    core = McpCore(None, board_dir, env={}, cwd=tmp_path)
+
+    async def scenario(session, init, sent, received):
+        first = await session.call_tool("tackdown_status", {})
+        second = await session.call_tool("tackdown_list", {})
+        return first, second
+
+    for result in _session_run(core, scenario, client_name=client_name):
+        assert result.is_error and _text(result) == 'no agent name: start the server with "tackdown mcp --as NAME"'
+    assert Board(board_dir).store.read_config().agents == ["claude", "alpha"]
+
+
+@needs_sdk
+def test_as_wins_over_the_client_name(core):
+    async def scenario(session, init, sent, received):
+        return await session.call_tool("tackdown_status", {})
+
+    assert not _session_run(core, scenario, client_name="codex-mcp-client").is_error
+    assert core.actor == "alpha"
+    assert core.board.store.read_config().agents == ["claude", "alpha"]
+
+
+@needs_sdk
+def test_stdio_without_as_uses_the_client_name(tmp_path):
+    import anyio
+    import mcp_types as types
+    from mcp import ClientSession, StdioServerParameters, stdio_client
+
+    board_dir = make_board(tmp_path)
+    env = {k: v for k, v in os.environ.items() if k not in ("TACKDOWN_DIR", "CLAUDE_PROJECT_DIR", "TACKDOWN_AGENT")}
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src") + os.pathsep + env.get("PYTHONPATH", "")
+    params = StdioServerParameters(command=sys.executable, env=env,
+                                   args=["-m", "tackdown", "--dir", str(board_dir), "mcp", "--no-serve"])
+
+    async def scenario():
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write, client_info=types.Implementation(
+                    name="gemini-cli-mcp-client", version="1.0")) as session:
+                await session.initialize()
+                return await session.call_tool("tackdown_add", {"title": "From gemini"})
+
+    result = anyio.run(scenario)
+    assert not result.is_error and _text(result).startswith("Created DM-1")
+    assert Board(board_dir).store.read_config().agents == ["claude", "alpha", "gemini"]
+    assert Board(board_dir).show("DM-1").title == "From gemini"

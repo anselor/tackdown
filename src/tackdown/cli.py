@@ -90,7 +90,8 @@ def _build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--solo", action="store_true",
                       help="Serve only this board in the foreground, without the registry. Needs --port.")
     mode.add_argument("--run-server", action="store_true", help=argparse.SUPPRESS)
-    p = command("mcp", "Run the MCP server on stdio. Needs --as.")
+    p = command("mcp", "Run the MCP server on stdio. Identity: --as, else TACKDOWN_AGENT, "
+                       "else the MCP client's name.")
     serve_opts = p.add_mutually_exclusive_group()
     serve_opts.add_argument("--serve", dest="serve", action="store_const", const=True, default=None,
                             help="Make sure the page server is running, as serve --detach does. "
@@ -289,7 +290,7 @@ def _start_page_server(board_dir: Path) -> None:
 
 
 def _mcp(args: argparse.Namespace) -> int:
-    actor = _require_actor(args, "mcp")
+    actor = _actor(args)
     from . import mcp_server
 
     board_dir, places = mcp_server.start_search(getattr(args, "g_dir", None), os.environ, Path.cwd())

@@ -163,5 +163,7 @@ def test_mcp_actor_is_resolved_like_the_cli(cli_dir):
 
     board = Board(Path(cli_dir))
     assert resolve_actor(board, " Alpha ") == "alpha"
-    with pytest.raises(BadRequest, match="alpha"):
-        resolve_actor(board, "nobody")
+    with pytest.raises(BadRequest, match="invalid name"):
+        resolve_actor(board, "no body")
+    assert resolve_actor(board, "Newbie") == "newbie"
+    assert board.store.read_config().agents == ["claude", "alpha", "newbie"]

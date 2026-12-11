@@ -52,15 +52,15 @@ def test_stdio_round_trip(cli_dir):
     assert "From MCP" in text(listed)
 
 
-def test_serve_rejects_unknown_actor(cli_dir):
+def test_serve_rejects_an_invalid_actor(cli_dir):
     from pathlib import Path
 
     from tackdown.errors import BadRequest
     from tackdown.mcp_server import serve
 
     with pytest.raises(BadRequest) as info:
-        serve(Path(cli_dir), "nobody")
-    assert "claude" in str(info.value) and "alpha" in str(info.value)
+        serve(Path(cli_dir), "no body")
+    assert "invalid name 'no body'" in str(info.value)
 
 
 def test_handler_maps_errors_to_one_line(cli_dir):

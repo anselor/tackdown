@@ -330,3 +330,73 @@ def test_needs_human_still_agrees_with_routing(tmp_path):
     assert inbox_ids(board, "user") == ["RE-1#n1"] and inbox_ids(board, "alpha") == ["RE-1#n2"]
     board.note("RE-1", "this one", kind="answer", to="n1", actor="user")
     assert not board.needs_human(board.show("RE-1"))
+
+
+# -- 20.3 tackdown mcp without --as ---------------------------------------------------------------
+
+from tackdown.mcp_server import NO_IDENTITY_TEXT, McpCore, client_agent_name  # noqa: E402
+
+
+@pytest.mark.parametrize("raw, name", [
+    ("claude-code", "claude"), ("codex-mcp-client", "codex"), ("opencode", "opencode"),
+    ("gemini-cli-mcp-client", "gemini"), ("Claude Code", "claude"), ("my_agent-client", "my_agent"),
+    ("cursor-vscode", "cursor-vscode"), ("Zed Agent", "zed"), ("goose.cli", "goose.cli"),
+    ("mcp", "mcp"), ("x-code-cli-client", "x"),
+])
+def test_client_name_normalisation(raw, name):
+    assert client_agent_name(raw) == name
+
+
+@pytest.mark.parametrize("raw", [None, "", "-client", "none", "ALL", "!!!", "x" * 41, "-code-cli"])
+def test_unusable_client_names(raw):
+    assert client_agent_name(raw) is None
+
+
+def test_core_identity_from_the_client_registers_once(tmp_path):
+    board_dir = init_board(tmp_path / "p" / "tackdown").root
+    core = McpCore(None, board_dir, env={}, cwd=tmp_path)
+    assert not core.resolved and core.check() is None
+    assert core.call("tackdown_status", {}) == (True, NO_IDENTITY_TEXT)
+    core.identify("claude-code")
+    assert core.resolved and core.actor == "claude"
+    core.identify("codex-mcp-client")                     # resolved once, never changed
+    assert core.actor == "claude"
+    assert not core.call("tackdown_status", {})[0]
+    assert Store(board_dir).read_config().agents == ["claude"]
+
+
+def test_core_identity_without_a_client_name(tmp_path):
+    core = McpCore(None, init_board(tmp_path / "p" / "tackdown").root, env={}, cwd=tmp_path)
+    core.identify(None)
+    assert core.call("tackdown_list", {}) == (True, NO_IDENTITY_TEXT)
+    core.identify("claude-code")
+    assert core.call("tackdown_list", {}) == (True, NO_IDENTITY_TEXT)
+
+
+def test_core_client_name_equal_to_the_person_is_refused(tmp_path):
+    board_dir = init_board(tmp_path / "p" / "tackdown", human="claude").root
+    core = McpCore(None, board_dir, env={}, cwd=tmp_path)
+    core.identify("claude-code")
+    assert core.call("tackdown_list", {}) == (True, NO_IDENTITY_TEXT)
+    assert Store(board_dir).read_config().agents == []
+
+
+def test_core_identity_first_then_a_late_board(tmp_path):
+    seen = []
+    core = McpCore(None, None, env={}, cwd=tmp_path, on_resolved=seen.append)
+    core.identify("codex-mcp-client")
+    assert not core.resolve() and not core.resolved
+    init_board(tmp_path / "tackdown")
+    assert core.resolve() and core.actor == "codex"
+    assert seen == [tmp_path / "tackdown"]
+    assert Store(tmp_path / "tackdown").read_config().agents == ["codex"]
+
+
+def test_core_late_board_then_identity(tmp_path):
+    seen = []
+    core = McpCore(None, None, env={}, cwd=tmp_path, on_resolved=seen.append)
+    init_board(tmp_path / "tackdown")
+    assert not core.resolve() and seen == [tmp_path / "tackdown"]   # board found, identity not yet known
+    assert core.call("tackdown_status", {}) == (True, NO_IDENTITY_TEXT)
+    core.identify("opencode")
+    assert core.resolved and core.actor == "opencode" and seen == [tmp_path / "tackdown"]
